@@ -1,4 +1,4 @@
-"""Classe les pièces jointes Gmail : téléchargement et renommage automatiques.
+"""Gmauty : télécharge et renomme automatiquement les pièces jointes Gmail.
 
 Pour chaque mail d'un libellé Gmail (par exemple « 0-Auto ») qui a une pièce jointe :
   1. télécharge chaque pièce jointe dans le dossier de destination ;
@@ -44,7 +44,7 @@ try:
 except ImportError:  # sans keyring, le mot de passe est redemandé à chaque lancement
     keyring = None
 
-KEYRING_SERVICE = "classer-pieces-jointes-gmail"
+KEYRING_SERVICE = "gmauty"
 APP_PASSWORD_URL = "https://myaccount.google.com/apppasswords"
 
 # Les trois réglages demandés au premier lancement
@@ -605,7 +605,13 @@ def run(args: argparse.Namespace) -> int:
 def main() -> None:
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(errors="replace")  # jamais de plantage sur un caractère non affichable
-    parser = argparse.ArgumentParser(description="Classe les pièces jointes Gmail.")
+    if sys.platform == "win32":
+        try:
+            import ctypes
+            ctypes.windll.kernel32.SetConsoleTitleW("Gmauty")
+        except Exception:
+            pass
+    parser = argparse.ArgumentParser(description="Gmauty : classe les pièces jointes Gmail.")
     parser.add_argument("--essai", action="store_true", help="montrer ce qui serait fait, sans rien télécharger")
     parser.add_argument("--configurer", action="store_true", help="reposer les questions de configuration")
     parser.add_argument("--config", help="chemin d'un autre fichier config.json")

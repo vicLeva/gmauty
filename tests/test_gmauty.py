@@ -9,7 +9,7 @@ from email.message import EmailMessage
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-import classer_pieces_jointes as cpj  # noqa: E402
+import gmauty as cpj  # noqa: E402
 
 CONFIG = dict(cpj.ADVANCED_DEFAULTS)
 

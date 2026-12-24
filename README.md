@@ -1,6 +1,8 @@
-# Classer les pièces jointes Gmail
+<p align="center"><img src="assets/gmauty.png" width="128" alt=""></p>
 
-Un petit programme Windows qui récupère les pièces jointes des mails Gmail d'un libellé
+<h1 align="center">Gmauty</h1>
+
+Gmauty est un petit programme Windows qui récupère les pièces jointes des mails Gmail d'un libellé
 (par exemple **0-Auto**), les enregistre dans un dossier et les renomme :
 
 ```
@@ -26,13 +28,13 @@ Les mails déjà traités sont ignorés aux lancements suivants.
 
 **2. Télécharger le programme**
 
-- Télécharger [**ClasserPiecesJointes.zip**](../../releases/latest/download/ClasserPiecesJointes.zip).
+- Télécharger [**Gmauty.zip**](../../releases/latest/download/Gmauty.zip).
 - Clic droit sur le zip > **Extraire tout**, vers un dossier **hors de OneDrive**,
-  par exemple `C:\Users\<votre nom>\ClasserPiecesJointes`.
+  par exemple `C:\Users\<votre nom>\Gmauty`.
 
 **3. Premier lancement**
 
-- Double-cliquer sur **ClasserPiecesJointes.exe**.
+- Double-cliquer sur **Gmauty.exe**.
 - Si Windows affiche « Windows a protégé votre ordinateur » :
   **Informations complémentaires** > **Exécuter quand même**.
 - Répondre aux 3 questions :
@@ -44,7 +46,7 @@ Le programme montre alors ce qu'il ferait, sans rien télécharger. C'est prêt.
 
 **4. Raccourci sur le Bureau (facultatif)**
 
-Clic droit sur **ClasserPiecesJointes.exe** > **Afficher d'autres options** > **Envoyer vers** >
+Clic droit sur **Gmauty.exe** > **Afficher d'autres options** > **Envoyer vers** >
 **Bureau (créer un raccourci)**.
 
 ---
@@ -52,7 +54,7 @@ Clic droit sur **ClasserPiecesJointes.exe** > **Afficher d'autres options** > **
 ## Utilisation
 
 1. Dans Gmail, mettre le libellé sur les mails dont on veut les pièces jointes.
-2. Double-cliquer sur **ClasserPiecesJointes.exe** (ou son raccourci).
+2. Double-cliquer sur **Gmauty.exe** (ou son raccourci).
 
 Les fichiers arrivent dans le dossier choisi, avec un `journal_pieces_jointes.csv` qui liste tout.
 
@@ -61,7 +63,7 @@ Les fichiers arrivent dans le dossier choisi, avec un `journal_pieces_jointes.cs
 
 | Fichier du dossier                 | Rôle                                              |
 |------------------------------------|---------------------------------------------------|
-| `ClasserPiecesJointes.exe`         | classe les pièces jointes des nouveaux mails      |
+| `Gmauty.exe`                       | classe les pièces jointes des nouveaux mails      |
 | `Essai (ne telecharge rien).bat`   | montre ce qui serait fait, sans rien télécharger  |
 | `Modifier les reglages.bat`        | change l'adresse, le libellé ou le dossier        |
 
@@ -73,7 +75,7 @@ Les fichiers arrivent dans le dossier choisi, avec un `journal_pieces_jointes.cs
 |----------------------------------|---------------------------------------------------------------------------|
 | *Mot de passe refusé*            | Utiliser le mot de passe d'application (16 lettres), pas celui de Gmail. S'il a été supprimé, en créer un nouveau (étape 1). |
 | *Le libellé … est introuvable*   | Lancer `Modifier les reglages.bat` : le programme liste les libellés existants. |
-| L'antivirus bloque le programme  | Autoriser `ClasserPiecesJointes.exe` dans l'antivirus.                    |
+| L'antivirus bloque le programme  | Autoriser `Gmauty.exe` dans l'antivirus.                    |
 | Retraiter tous les mails         | Supprimer `mails_deja_traites.txt` dans le dossier du programme.          |
 
 ---
@@ -92,12 +94,12 @@ supprimer le mot de passe d'application sur <https://myaccount.google.com/apppas
 
 ```
 pip install -r requirements.txt pyinstaller
-python classer_pieces_jointes.py --essai          # lancer depuis les sources
+python gmauty.py --essai                          # lancer depuis les sources
 python -m unittest discover -s tests -v           # tests hors connexion
 ```
 
 Publier une version : `git tag v1.1.0 && git push origin v1.1.0`. GitHub Actions construit l'exe
-et ajoute `ClasserPiecesJointes.zip` aux Releases.
+et ajoute `Gmauty.zip` aux Releases.
 
 Réglages avancés, à ajouter à la main dans `config.json` :
 `modele_nom` (par défaut `{date}_{expediteur}_{objet}_{original}`), `longueur_max_nom`,
