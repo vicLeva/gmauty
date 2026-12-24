@@ -433,6 +433,30 @@ def user_labels(imap: imaplib.IMAP4_SSL) -> list[str]:
     return sorted(names, key=str.lower)
 
 
+def mail_ids(imap: imaplib.IMAP4_SSL, uids: list[bytes], is_gmail: bool) -> dict[bytes, str]:
+    """Identifiants de tous les mails, demandés par lots : le libellé grossit avec le temps
+    (les mails y restent), un aller-retour par mail deviendrait lent."""
+    ids: dict[bytes, str] = {}
+    if is_gmail:
+        for start in range(0, len(uids), 500):
+            chunk = uids[start:start + 500]
+            typ, data = imap.uid("FETCH", ",".join(u.decode() for u in chunk), "(X-GM-MSGID)")
+            if typ != "OK":
+                continue
+            for item in data or []:
+                line = item[0] if isinstance(item, tuple) else item
+                if not isinstance(line, bytes):
+                    continue
+                gm = re.search(rb"X-GM-MSGID (\d+)", line)
+                uid = re.search(rb"\bUID (\d+)", line)
+                if gm and uid:
+                    ids[uid.group(1)] = "gm:" + gm.group(1).decode()
+    for uid in uids:  # mail absent de la réponse groupée : on le demande seul
+        if uid not in ids:
+            ids[uid] = mail_id(imap, uid, is_gmail)
+    return ids
+
+
 def mail_id(imap: imaplib.IMAP4_SSL, uid: bytes, is_gmail: bool) -> str:
     """Identifiant stable du mail, pour savoir s'il a déjà été traité."""
     if is_gmail:
@@ -498,7 +522,8 @@ def process(config: dict, imap: imaplib.IMAP4_SSL, done_path: Path, essai: bool)
 
     all_uids = search_with_attachments(imap, is_gmail)
     done = load_done(done_path)
-    todo = [(uid, ident) for uid in all_uids if (ident := mail_id(imap, uid, is_gmail)) not in done]
+    ids = mail_ids(imap, all_uids, is_gmail)
+    todo = [(uid, ids[uid]) for uid in all_uids if ids[uid] not in done]
     print(f"{len(all_uids)} mail(s) avec pièce jointe dans « {label} », dont {len(todo)} nouveau(x).")
 
     rows, n_mails, n_files = [], 0, 0

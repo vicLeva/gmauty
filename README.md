@@ -80,6 +80,7 @@ Files land in the chosen folder, with a `journal_pieces_jointes.csv` log listing
 | *Mot de passe refusé* (password refused) | Use the app password (16 letters), not your Gmail password. If it was deleted, create a new one (step 1). |
 | *Le libellé … est introuvable* (label not found) | Run `Modifier les reglages.bat`: the program lists the existing labels. |
 | The antivirus blocks the program       | Allow `Gmauty.exe` in the antivirus.                                        |
+| Windows blocks it with no "Run anyway" button | That's *Smart App Control*, which blocks unsigned programs. It can be turned off in *Windows Security* > *App & browser control* > *Smart App Control settings*. |
 | Process all messages again             | Delete `mails_deja_traites.txt` in the program folder.                      |
 
 ---
@@ -190,6 +191,7 @@ Les fichiers arrivent dans le dossier choisi, avec un `journal_pieces_jointes.cs
 | *Mot de passe refusé*            | Utiliser le mot de passe d'application (16 lettres), pas celui de Gmail. S'il a été supprimé, en créer un nouveau (étape 1). |
 | *Le libellé … est introuvable*   | Lancer `Modifier les reglages.bat` : le programme liste les libellés existants. |
 | L'antivirus bloque le programme  | Autoriser `Gmauty.exe` dans l'antivirus.                                  |
+| Windows bloque sans bouton « Exécuter quand même » | C'est le *Contrôle intelligent des applications*, qui bloque les programmes non signés. Il se désactive dans *Sécurité Windows* > *Contrôle des applications et du navigateur* > *Paramètres du contrôle intelligent des applications*. |
 | Retraiter tous les mails         | Supprimer `mails_deja_traites.txt` dans le dossier du programme.          |
 
 ### Confidentialité
