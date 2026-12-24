@@ -44,6 +44,9 @@ Messages already processed are skipped on later runs.
   2. *Libellé Gmail*: the Gmail label of the messages to process;
   3. *Dossier*: the folder where attachments are saved.
 
+> **Tip, folder path:** open the folder in File Explorer, click the address bar at the top, copy with
+> **Ctrl+C**, then paste into the program with **Ctrl+V** (or right-click).
+
 The program then shows what it would do, without downloading anything. You're set.
 
 **4. Desktop shortcut (optional)**
@@ -153,6 +156,9 @@ Les mails déjà traités sont ignorés aux lancements suivants.
   1. l'adresse Gmail, puis le mot de passe d'application (rien ne s'affiche pendant la saisie, c'est normal) ;
   2. le libellé Gmail des mails à traiter ;
   3. le dossier où enregistrer les pièces jointes.
+
+> **Astuce, chemin du dossier :** ouvrir le dossier dans l'Explorateur, cliquer dans la barre d'adresse
+> en haut, copier avec **Ctrl+C**, puis coller dans le programme avec **Ctrl+V** (ou clic droit).
 
 Le programme montre alors ce qu'il ferait, sans rien télécharger. C'est prêt.
 
