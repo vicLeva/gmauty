@@ -1,4 +1,4 @@
-"""Gmauty : télécharge et renomme automatiquement les pièces jointes Gmail.
+"""Gmauty : télécharge et renomme automatiquement les pièces jointes Gmail (logique, sans interface).
 
 Pour chaque mail d'un libellé Gmail (par exemple « 0-Auto ») qui a une pièce jointe :
   1. télécharge chaque pièce jointe dans le dossier de destination ;
@@ -10,26 +10,18 @@ l'étaient. Les mails déjà traités sont notés dans mails_deja_traites.txt, �
 du journal, et ignorés aux lancements suivants. Si plusieurs PC enregistrent dans
 le même dossier OneDrive, ils partagent donc cette liste.
 
-Au premier lancement, le programme demande l'adresse Gmail, le libellé et le
-dossier de destination, puis les enregistre dans config.json (à côté du programme).
-Le mot de passe d'application Gmail est gardé dans le gestionnaire
-d'identifiants de Windows, jamais dans un fichier.
-
-Options :
-  --essai        montre ce qui serait fait, sans rien télécharger
-  --configurer   repose les questions de configuration
-  --config CHEMIN  autre fichier de configuration
+Les réglages (adresse, libellé, dossier) sont dans config.json, à côté du programme.
+Le mot de passe d'application Gmail est gardé dans le gestionnaire d'identifiants
+de Windows, jamais dans un fichier. La fenêtre est dans app.py.
 """
 
 from __future__ import annotations
 
-import argparse
 import base64
 import csv
 import email
 import email.policy
 import email.utils
-import getpass
 import imaplib
 import json
 import re
@@ -137,63 +129,58 @@ def save_config(path: Path, config: dict) -> None:
         f.write("\n")
 
 
-def ask(question: str, default: str = "") -> str:
-    suffix = f" [{default}]" if default else ""
-    while True:
-        answer = input(f"{question}{suffix} : ").strip()
-        if answer:
-            return answer
-        if default:
-            return default
+class LabelError(ConfigError):
+    """Libellé introuvable ; « labels » liste les libellés existants."""
+
+    def __init__(self, label: str, labels: list[str]):
+        message = f"Le libellé « {label} » n'existe pas dans Gmail (attention aux majuscules)."
+        if labels:
+            message += "\nLibellés existants : " + ", ".join(labels)
+        super().__init__(message)
+        self.labels = labels
 
 
-def setup(config_path: Path, previous: dict) -> tuple[dict, imaplib.IMAP4_SSL]:
-    """Questions de configuration ; vérifie chaque réponse auprès de Gmail avant d'enregistrer."""
+def check_settings(config_path: Path, address: str, password: str, label: str, dest: str) -> dict:
+    """Vérifie les réglages auprès de Gmail, puis les enregistre (config.json + mot de passe).
+    Mot de passe vide : on garde celui déjà enregistré pour cette adresse."""
+    address, label, dest = address.strip(), label.strip(), normalize_path(dest)
+    password = password.replace(" ", "").strip() or stored_password(address) or ""
+    if "@" not in address:
+        raise ConfigError("L'adresse Gmail n'est pas une adresse mail.")
+    if not password:
+        raise ConfigError(f"Entrer le mot de passe d'application (16 lettres), à créer sur {APP_PASSWORD_URL}")
+    if not label:
+        raise ConfigError("Indiquer le libellé Gmail des mails à traiter.")
+    if not dest:
+        raise ConfigError("Choisir le dossier où enregistrer les pièces jointes.")
+
     config = dict(ADVANCED_DEFAULTS)
-    config.update(previous)
-    print("\n=== Configuration ===")
-    print("Appuyer sur Entrée garde la valeur proposée entre crochets.\n")
-
-    # 1. adresse + mot de passe (vérifiés en se connectant)
-    while True:
-        address = ask("1/3  Adresse Gmail", previous.get("adresse_gmail", ""))
-        if "@" in address:
-            break
-        print("     Ce n'est pas une adresse mail.")
-    imap = login(config["serveur_imap"], address)
-    if imap is None:
-        raise ConfigError(f"Connexion impossible. Créer un mot de passe d'application sur {APP_PASSWORD_URL}"
-                          " puis relancer le programme.")
-    config["adresse_gmail"] = address
-
-    # 2. libellé (vérifié dans Gmail)
-    print()
-    while True:
-        label = ask("2/3  Libellé Gmail des mails à traiter", previous.get("libelle_gmail", DEFAULT_LABEL))
-        typ, _ = imap.select(quote_mailbox(label), readonly=True)
-        if typ == "OK":
-            break
-        print(f"     Le libellé « {label} » n'existe pas dans Gmail (attention aux majuscules).")
-        names = user_labels(imap)
-        if names:
-            print("     Libellés existants : " + ", ".join(names))
-    config["libelle_gmail"] = label
-
-    # 3. dossier de destination (créé s'il n'existe pas)
-    print()
-    while True:
-        dest = normalize_path(ask("3/3  Dossier où enregistrer les pièces jointes",
-                                  previous.get("dossier_destination", str(default_destination()))))
+    if config_path.exists():
         try:
-            Path(dest).expanduser().mkdir(parents=True, exist_ok=True)
-            break
-        except OSError as exc:
-            print(f"     Impossible d'utiliser ce dossier : {exc}")
-    config["dossier_destination"] = dest
+            config.update(read_config_file(config_path))  # garde les réglages avancés
+        except ConfigError:
+            pass
 
+    imap = try_login(config["serveur_imap"], address, password)
+    if imap is None:
+        raise ConfigError("Mot de passe refusé par Gmail. Il faut le mot de passe d'application"
+                          " (16 lettres), pas le mot de passe Gmail habituel.")
+    try:
+        typ, _ = imap.select(quote_mailbox(label), readonly=True)
+        if typ != "OK":
+            raise LabelError(label, user_labels(imap))
+    finally:
+        logout(imap)
+
+    try:
+        Path(dest).expanduser().mkdir(parents=True, exist_ok=True)
+    except OSError as exc:
+        raise ConfigError(f"Impossible d'utiliser le dossier « {dest} » : {exc}")
+
+    config.update(adresse_gmail=address, libelle_gmail=label, dossier_destination=dest)
     save_config(config_path, config)
-    print(f"\nRéglages enregistrés dans {config_path}")
-    return config, imap
+    save_password(address, password)  # seulement une fois accepté par Gmail
+    return config
 
 
 # ---------------------------------------------------------------- mot de passe
@@ -212,22 +199,7 @@ def save_password(address: str, password: str) -> None:
         try:
             keyring.set_password(KEYRING_SERVICE, address, password)
         except Exception:
-            print("(Mot de passe non mémorisé : il sera redemandé au prochain lancement.)")
-
-
-def forget_password(address: str) -> None:
-    if keyring is not None:
-        try:
-            keyring.delete_password(KEYRING_SERVICE, address)
-        except Exception:
-            pass
-
-
-def ask_password(address: str) -> str:
-    print(f"\n     Mot de passe d'application Gmail pour {address}")
-    print(f"     (16 lettres, à créer sur {APP_PASSWORD_URL})")
-    print("     Rien ne s'affiche pendant la saisie : c'est normal. Coller puis appuyer sur Entrée.")
-    return getpass.getpass("     Mot de passe : ").replace(" ", "").strip()
+            pass  # sera redemandé : connect() signalera qu'aucun mot de passe n'est enregistré
 
 
 def try_login(server: str, address: str, password: str) -> imaplib.IMAP4_SSL | None:
@@ -244,26 +216,23 @@ def try_login(server: str, address: str, password: str) -> imaplib.IMAP4_SSL | N
         return None
 
 
-def login(server: str, address: str) -> imaplib.IMAP4_SSL | None:
-    """Connexion ; le mot de passe n'est mémorisé dans Windows qu'une fois accepté par Gmail."""
-    password = stored_password(address)
-    if password:
-        imap = try_login(server, address, password)
-        if imap:
-            return imap
-        print("Le mot de passe mémorisé est refusé par Gmail : il faut le saisir à nouveau.")
-        forget_password(address)
-    for _ in range(3):
-        password = ask_password(address)
-        if not password:
-            continue
-        imap = try_login(server, address, password)
-        if imap:
-            save_password(address, password)
-            return imap
-        print("     Mot de passe refusé. Il faut le mot de passe d'application (16 lettres),"
-              " pas le mot de passe Gmail habituel.")
-    return None
+def logout(imap: imaplib.IMAP4_SSL) -> None:
+    try:
+        imap.logout()
+    except Exception:
+        pass
+
+
+def connect(config: dict) -> imaplib.IMAP4_SSL:
+    """Connexion avec le mot de passe enregistré ; ConfigError si absent ou refusé."""
+    password = stored_password(config["adresse_gmail"])
+    if not password:
+        raise ConfigError("Aucun mot de passe enregistré : le saisir dans l'onglet Réglages.")
+    imap = try_login(config["serveur_imap"], config["adresse_gmail"], password)
+    if imap is None:
+        raise ConfigError("Gmail refuse le mot de passe enregistré (supprimé ou modifié ?)."
+                          " En saisir un nouveau dans l'onglet Réglages.")
+    return imap
 
 
 # ---------------------------------------------------------------- lecture du mail
@@ -523,7 +492,7 @@ def write_log(path: Path, rows: list[dict]) -> None:
         writer.writerows(rows)
 
 
-def process(config: dict, imap: imaplib.IMAP4_SSL, program_dir: Path, essai: bool) -> None:
+def process(config: dict, imap: imaplib.IMAP4_SSL, program_dir: Path, essai: bool, log=print) -> None:
     label = config["libelle_gmail"]
     out_dir = Path(config["dossier_destination"]).expanduser()
     done_path = out_dir / DONE_NAME  # à côté du journal : commun à tous les PC (OneDrive)
@@ -544,13 +513,13 @@ def process(config: dict, imap: imaplib.IMAP4_SSL, program_dir: Path, essai: boo
         old_list.unlink()
     ids = mail_ids(imap, all_uids, is_gmail)
     todo = [(uid, ids[uid]) for uid in all_uids if ids[uid] not in done]
-    print(f"{len(all_uids)} mail(s) avec pièce jointe dans « {label} », dont {len(todo)} nouveau(x).")
+    log(f"{len(all_uids)} mail(s) avec pièce jointe dans « {label} », dont {len(todo)} nouveau(x).")
 
     rows, n_mails, n_files = [], 0, 0
     for uid, ident in todo:
         typ, data = imap.uid("FETCH", uid, "(BODY.PEEK[])")  # PEEK : ne marque pas le mail comme lu
         if typ != "OK" or not data or not isinstance(data[0], tuple):
-            print(f"  ! mail {uid.decode()} illisible, ignoré")
+            log(f"  ! mail {uid.decode()} illisible, ignoré")
             continue
         msg = email.message_from_bytes(data[0][1], policy=email.policy.default)
         files = attachments(msg, config.get("ignorer_images_integrees", True))
@@ -559,17 +528,17 @@ def process(config: dict, imap: imaplib.IMAP4_SSL, program_dir: Path, essai: boo
                 mark_done(done_path, ident)
             continue
         subject, date, body = decode_subject(msg), mail_date(msg), body_text(msg)
-        print(f"\n« {subject or '(sans objet)'} » de {sender_name(msg)}")
+        log(f"\n« {subject or '(sans objet)'} » de {sender_name(msg)}")
 
         saved_ok = True
         for original, content in files:
             target = unique_path(out_dir, build_name(config, msg, original, body))
-            print(f"  {original}  ->  {target.name}")
+            log(f"  {original}  ->  {target.name}")
             if not essai:
                 try:
                     target.write_bytes(content)
                 except OSError as exc:
-                    print(f"    ! échec de l'enregistrement : {exc}")
+                    log(f"    ! échec de l'enregistrement : {exc}")
                     saved_ok = False
                     continue
             n_files += 1
@@ -593,114 +562,37 @@ def process(config: dict, imap: imaplib.IMAP4_SSL, program_dir: Path, essai: boo
         except OSError:  # journal ouvert dans Excel ou verrouillé par OneDrive
             log_path = program_dir / "journal_pieces_jointes.csv"
             write_log(log_path, rows)
-            print("Le journal habituel était ouvert ou verrouillé : écrit à côté du programme.")
+            log("Le journal habituel était ouvert ou verrouillé : écrit à côté du programme.")
 
     if essai:
-        print(f"\nEssai terminé : {n_files} pièce(s) jointe(s) de {n_mails} mail(s) seraient enregistrées."
+        log(f"\nEssai terminé : {n_files} pièce(s) jointe(s) de {n_mails} mail(s) seraient enregistrées."
               "\nRien n'a été téléchargé.")
     else:
-        print(f"\nTerminé : {n_files} pièce(s) jointe(s) de {n_mails} mail(s) enregistrées dans {out_dir}")
+        log(f"\nTerminé : {n_files} pièce(s) jointe(s) de {n_mails} mail(s) enregistrées dans {out_dir}")
 
 
 def version_numbers(tag: str) -> tuple[int, ...]:
     return tuple(int(n) for n in re.findall(r"\d+", tag))
 
 
-def check_update() -> None:
-    """Signale une nouvelle version publiée sur GitHub ; silencieux si hors ligne."""
+def latest_version() -> str | None:
+    """Numéro de la version publiée sur GitHub si elle est plus récente, sinon None (ou hors ligne)."""
     if VERSION == "dev":  # lancé depuis les sources
-        return
+        return None
     try:
         request = urllib.request.Request(RELEASES_API, headers={"User-Agent": "gmauty"})
         with urllib.request.urlopen(request, timeout=3) as response:
             latest = json.load(response)["tag_name"]
     except Exception:
-        return
-    if version_numbers(latest) > version_numbers(VERSION):
-        print(f"*** Nouvelle version disponible ({latest}) : {RELEASES_PAGE}")
-        print("    Télécharger Gmauty.zip et l'extraire dans ce dossier (les réglages sont gardés).\n")
+        return None
+    return latest if version_numbers(latest) > version_numbers(VERSION) else None
 
 
-def run(args: argparse.Namespace) -> int:
-    print(f"Gmauty {VERSION}")
-    check_update()
-
-    config_path = Path(args.config) if args.config else app_dir() / "config.json"
-
-    first_setup = args.configurer
-    config: dict = {}
-    if not first_setup:
-        try:
-            config = load_config(config_path)
-        except ConfigError as exc:
-            print(exc)
-            first_setup = True
-
-    if first_setup:
-        previous = {}
-        if config_path.exists():
-            try:
-                previous = read_config_file(config_path)
-            except ConfigError:
-                pass
-        config, imap = setup(config_path, previous)
-        print("\nVoici ce que le programme ferait (essai, rien n'est téléchargé) :\n")
-        essai = True
-    else:
-        print(f"Adresse : {config['adresse_gmail']}   Libellé : {config['libelle_gmail']}")
-        print(f"Destination : {config['dossier_destination']}\n")
-        imap = login(config["serveur_imap"], config["adresse_gmail"])
-        if imap is None:
-            print(f"\nConnexion impossible. Créer un mot de passe d'application sur {APP_PASSWORD_URL}"
-                  " puis relancer le programme.")
-            return 1
-        essai = args.essai
-
+def download(config_path: Path, essai: bool, log=print) -> None:
+    """Bouton « Télécharger » : connexion, puis traitement des nouveaux mails."""
+    config = load_config(config_path)
+    imap = connect(config)
     try:
-        process(config, imap, config_path.parent, essai)
+        process(config, imap, config_path.parent, essai, log)
     finally:
-        try:
-            imap.logout()
-        except Exception:
-            pass
-    if first_setup:
-        print("\nConfiguration terminée. Relancer le programme pour enregistrer les pièces jointes.")
-    return 0
-
-
-def main() -> None:
-    if hasattr(sys.stdout, "reconfigure"):
-        sys.stdout.reconfigure(errors="replace")  # jamais de plantage sur un caractère non affichable
-    if sys.platform == "win32":
-        try:
-            import ctypes
-            ctypes.windll.kernel32.SetConsoleTitleW("Gmauty")
-        except Exception:
-            pass
-    parser = argparse.ArgumentParser(description="Gmauty : classe les pièces jointes Gmail.")
-    parser.add_argument("--essai", action="store_true", help="montrer ce qui serait fait, sans rien télécharger")
-    parser.add_argument("--configurer", action="store_true", help="reposer les questions de configuration")
-    parser.add_argument("--config", help="chemin d'un autre fichier config.json")
-    parser.add_argument("--version", action="version", version=f"Gmauty {VERSION}")
-    args = parser.parse_args()
-    try:
-        code = run(args)
-    except ConfigError as exc:
-        print(f"\n{exc}")
-        code = 1
-    except (KeyboardInterrupt, EOFError):
-        print("\nInterrompu.")
-        code = 1
-    except Exception as exc:  # affiché plutôt qu'une fenêtre qui se ferme
-        print(f"\nErreur : {exc}")
-        code = 1
-    if getattr(sys, "frozen", False):
-        try:
-            input("\nAppuyer sur Entrée pour fermer…")
-        except EOFError:
-            pass
-    sys.exit(code)
-
-
-if __name__ == "__main__":
-    main()
+        logout(imap)

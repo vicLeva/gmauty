@@ -39,15 +39,11 @@ Messages already processed are skipped on later runs.
 
 - Double-click **Gmauty.exe**.
 - If Windows shows "Windows protected your PC": **More info** > **Run anyway**.
-- Answer the 3 questions:
-  1. *Adresse Gmail*: the Gmail address, then the app password (nothing shows while typing, that's normal);
-  2. *Libellé Gmail*: the Gmail label of the messages to process;
-  3. *Dossier*: the folder where attachments are saved.
+- The *Réglages* (settings) tab opens. Fill in the Gmail address, the app password, the Gmail label
+  and the destination folder (**Parcourir…** to pick it), then click **Enregistrer** (save).
 
-> **Tip, folder path:** open the folder in File Explorer, click the address bar at the top, copy with
-> **Ctrl+C**, then paste into the program with **Ctrl+V** (or right-click).
-
-The program then shows what it would do, without downloading anything. You're set.
+Gmauty checks everything with Gmail before saving. Then click **Essai** to see what it would do,
+without downloading anything. You're set.
 
 **4. Desktop shortcut (optional)**
 
@@ -58,18 +54,19 @@ Right-click **Gmauty.exe** > **Show more options** > **Send to** > **Desktop (cr
 ## Usage
 
 1. In Gmail, put the label on the messages whose attachments you want.
-2. Double-click **Gmauty.exe** (or its shortcut).
+2. Open **Gmauty.exe** (or its shortcut) and click **Télécharger les pièces jointes** (download attachments).
 
 Files land in the chosen folder, with a `journal_pieces_jointes.csv` log listing everything.
 
 > **Several computers?** Install Gmauty on each one and pick the same OneDrive folder: the list of
 > processed messages is kept in that folder, so a message handled on one computer is skipped on the others.
 
-| File in the folder                 | What it does                                   |
+| Button                             | What it does                                   |
 |------------------------------------|------------------------------------------------|
-| `Gmauty.exe`                       | files the attachments of new messages          |
-| `Essai (ne telecharge rien).bat`   | dry run: shows what would be done              |
-| `Modifier les reglages.bat`        | changes the address, label or folder           |
+| **Télécharger les pièces jointes** | saves the attachments of new messages          |
+| **Essai (ne télécharge rien)**     | dry run: shows what would be done              |
+| **Ouvrir le dossier**              | opens the destination folder                   |
+| *Réglages* tab                     | changes the address, password, label or folder |
 
 ---
 
@@ -78,6 +75,7 @@ Files land in the chosen folder, with a `journal_pieces_jointes.csv` log listing
 When a new version is out, the program says so at launch (*Nouvelle version disponible*).
 Download [**Gmauty.zip**](../../releases/latest/download/Gmauty.zip) again and extract it into the same folder,
 replacing `Gmauty.exe`. Settings, password and the list of processed messages are kept.
+The two `.bat` files left by versions 1.3 and earlier can be deleted.
 
 ---
 
@@ -86,7 +84,7 @@ replacing `Gmauty.exe`. Settings, password and the list of processed messages ar
 | Message                                | What to do                                                                  |
 |----------------------------------------|-----------------------------------------------------------------------------|
 | *Mot de passe refusé* (password refused) | Use the app password (16 letters), not your Gmail password. If it was deleted, create a new one (step 1). |
-| *Le libellé … est introuvable* (label not found) | Run `Modifier les reglages.bat`: the program lists the existing labels. |
+| *Le libellé … n'existe pas* (label not found) | The *Réglages* tab lists the existing labels in the *Libellé Gmail* list. |
 | The antivirus blocks the program       | Allow `Gmauty.exe` in the antivirus.                                        |
 | Windows blocks it with no "Run anyway" button | That's *Smart App Control*, which blocks unsigned programs. It can be turned off in *Windows Security* > *App & browser control* > *Smart App Control settings*. |
 | Process all messages again             | Delete `mails_deja_traites.txt` in the destination folder.                  |
@@ -107,7 +105,7 @@ next to the program. To revoke access: delete the app password at <https://myacc
 
 ```
 pip install -r requirements.txt pyinstaller
-python gmauty.py --essai                          # run from source (dry run)
+python app.py                                     # run from source
 python -m unittest discover -s tests -v           # offline tests
 ```
 
@@ -162,15 +160,11 @@ Les mails déjà traités sont ignorés aux lancements suivants.
 - Double-cliquer sur **Gmauty.exe**.
 - Si Windows affiche « Windows a protégé votre ordinateur » :
   **Informations complémentaires** > **Exécuter quand même**.
-- Répondre aux 3 questions :
-  1. l'adresse Gmail, puis le mot de passe d'application (rien ne s'affiche pendant la saisie, c'est normal) ;
-  2. le libellé Gmail des mails à traiter ;
-  3. le dossier où enregistrer les pièces jointes.
+- L'onglet **Réglages** s'ouvre. Remplir l'adresse Gmail, le mot de passe d'application, le libellé Gmail
+  et le dossier de destination (**Parcourir…** pour le choisir), puis cliquer sur **Enregistrer**.
 
-> **Astuce, chemin du dossier :** ouvrir le dossier dans l'Explorateur, cliquer dans la barre d'adresse
-> en haut, copier avec **Ctrl+C**, puis coller dans le programme avec **Ctrl+V** (ou clic droit).
-
-Le programme montre alors ce qu'il ferait, sans rien télécharger. C'est prêt.
+Gmauty vérifie tout auprès de Gmail avant d'enregistrer. Cliquer ensuite sur **Essai** pour voir ce qu'il
+ferait, sans rien télécharger. C'est prêt.
 
 **4. Raccourci sur le Bureau (facultatif)**
 
@@ -180,31 +174,33 @@ Clic droit sur **Gmauty.exe** > **Afficher d'autres options** > **Envoyer vers**
 ### Utilisation
 
 1. Dans Gmail, mettre le libellé sur les mails dont on veut les pièces jointes.
-2. Double-cliquer sur **Gmauty.exe** (ou son raccourci).
+2. Ouvrir **Gmauty.exe** (ou son raccourci) et cliquer sur **Télécharger les pièces jointes**.
 
 Les fichiers arrivent dans le dossier choisi, avec un `journal_pieces_jointes.csv` qui liste tout.
 
 > **Plusieurs ordinateurs ?** Installer Gmauty sur chacun et choisir le même dossier OneDrive : la liste des
 > mails traités est gardée dans ce dossier, donc un mail traité sur un ordinateur est ignoré sur les autres.
 
-| Fichier du dossier                 | Rôle                                              |
+| Bouton                             | Rôle                                              |
 |------------------------------------|---------------------------------------------------|
-| `Gmauty.exe`                       | classe les pièces jointes des nouveaux mails      |
-| `Essai (ne telecharge rien).bat`   | montre ce qui serait fait, sans rien télécharger  |
-| `Modifier les reglages.bat`        | change l'adresse, le libellé ou le dossier        |
+| **Télécharger les pièces jointes** | enregistre les pièces jointes des nouveaux mails  |
+| **Essai (ne télécharge rien)**     | montre ce qui serait fait, sans rien télécharger  |
+| **Ouvrir le dossier**              | ouvre le dossier de destination                   |
+| Onglet **Réglages**                | change l'adresse, le mot de passe, le libellé ou le dossier |
 
 ### Mettre à jour
 
 Quand une nouvelle version sort, le programme le signale au lancement (*Nouvelle version disponible*).
 Retélécharger [**Gmauty.zip**](../../releases/latest/download/Gmauty.zip) et l'extraire dans le même dossier,
 en remplaçant `Gmauty.exe`. Les réglages, le mot de passe et la liste des mails traités sont gardés.
+Les deux fichiers `.bat` des versions 1.3 et précédentes peuvent être supprimés.
 
 ### En cas de problème
 
 | Message                          | Que faire                                                                 |
 |----------------------------------|---------------------------------------------------------------------------|
 | *Mot de passe refusé*            | Utiliser le mot de passe d'application (16 lettres), pas celui de Gmail. S'il a été supprimé, en créer un nouveau (étape 1). |
-| *Le libellé … est introuvable*   | Lancer `Modifier les reglages.bat` : le programme liste les libellés existants. |
+| *Le libellé … n'existe pas*      | L'onglet **Réglages** propose les libellés existants dans la liste *Libellé Gmail*. |
 | L'antivirus bloque le programme  | Autoriser `Gmauty.exe` dans l'antivirus.                                  |
 | Windows bloque sans bouton « Exécuter quand même » | C'est le *Contrôle intelligent des applications*, qui bloque les programmes non signés. Il se désactive dans *Sécurité Windows* > *Contrôle des applications et du navigateur* > *Paramètres du contrôle intelligent des applications*. |
 | Retraiter tous les mails         | Supprimer `mails_deja_traites.txt` dans le dossier de destination.        |

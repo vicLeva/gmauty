@@ -7,7 +7,6 @@ import json
 import sys
 import tempfile
 import unittest
-from contextlib import redirect_stdout
 from email.message import EmailMessage
 from pathlib import Path
 from unittest import mock
@@ -121,30 +120,26 @@ class Reglages(unittest.TestCase):
 
 
 class MiseAJour(unittest.TestCase):
-    def check(self, installed, latest=None, error=False):
+    def latest(self, installed, published=None, error=False):
         response = mock.MagicMock()
-        response.__enter__.return_value = io.BytesIO(json.dumps({"tag_name": latest}).encode())
+        response.__enter__.return_value = io.BytesIO(json.dumps({"tag_name": published}).encode())
         opener = mock.Mock(side_effect=OSError("hors ligne") if error else None, return_value=response)
-        out = io.StringIO()
-        with mock.patch.object(cpj, "VERSION", installed), \
-                mock.patch.object(cpj.urllib.request, "urlopen", opener), redirect_stdout(out):
-            cpj.check_update()
-        return out.getvalue(), opener
+        with mock.patch.object(cpj, "VERSION", installed), mock.patch.object(cpj.urllib.request, "urlopen", opener):
+            return cpj.latest_version(), opener
 
     def test_nouvelle_version(self):
-        out, _ = self.check("v1.3.0", "v1.10.0")  # 10 > 3 : comparaison en nombres, pas en texte
-        self.assertIn("Nouvelle version disponible (v1.10.0)", out)
+        self.assertEqual(self.latest("v1.3.0", "v1.10.0")[0], "v1.10.0")  # 10 > 3 : en nombres, pas en texte
 
     def test_a_jour(self):
-        self.assertEqual(self.check("v1.3.0", "v1.3.0")[0], "")
-        self.assertEqual(self.check("v1.3.0", "v1.2.0")[0], "")
+        self.assertIsNone(self.latest("v1.3.0", "v1.3.0")[0])
+        self.assertIsNone(self.latest("v1.3.0", "v1.2.0")[0])
 
     def test_hors_ligne(self):
-        self.assertEqual(self.check("v1.3.0", error=True)[0], "")
+        self.assertIsNone(self.latest("v1.3.0", error=True)[0])
 
     def test_depuis_les_sources(self):
-        out, opener = self.check("dev", "v9.0.0")
-        self.assertEqual(out, "")
+        result, opener = self.latest("dev", "v9.0.0")
+        self.assertIsNone(result)
         opener.assert_not_called()
 
 

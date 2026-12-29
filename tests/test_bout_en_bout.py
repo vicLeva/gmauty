@@ -1,17 +1,13 @@
-"""Parcours complet contre un faux serveur Gmail : premier lancement, classement, relance.
+"""Parcours complet contre un faux serveur Gmail : réglages, téléchargement, relance.
 
 Le faux serveur renvoie les réponses dans le format observé avec le vrai Gmail.
 Lancer : python -m unittest -v
 """
 
-import builtins
 import imaplib
-import io
 import sys
 import tempfile
 import unittest
-from argparse import Namespace
-from contextlib import redirect_stdout
 from email.message import EmailMessage
 from pathlib import Path
 from unittest import mock
@@ -119,59 +115,76 @@ class BoutEnBout(unittest.TestCase):
         self.out = self.dir / "Pièces jointes"
         self.keyring = FakeKeyring()
         FakeGmail.instances.clear()
-        patches = [
-            mock.patch.object(gmauty.imaplib, "IMAP4_SSL", FakeGmail),
-            mock.patch.object(gmauty, "keyring", self.keyring),
-        ]
-        for p in patches:
+        for p in (mock.patch.object(gmauty.imaplib, "IMAP4_SSL", FakeGmail),
+                  mock.patch.object(gmauty, "keyring", self.keyring)):
             p.start()
             self.addCleanup(p.stop)
 
-    def run_program(self, inputs=(), passwords=(), **flags):
-        args = Namespace(essai=False, configurer=False, config=str(self.config_path))
-        for k, v in flags.items():
-            setattr(args, k, v)
-        answers, secrets = iter(inputs), iter(passwords)
-        out = io.StringIO()
-        def fake_input(prompt=""):
-            print(prompt)  # la question apparaît dans la sortie, comme à l'écran
-            return next(answers)
+    def save(self, password=GOOD_PASSWORD, label="0-Auto", config_path=None):
+        """Bouton « Enregistrer » de l'onglet Réglages."""
+        return gmauty.check_settings(config_path or self.config_path, "maman@gmail.com", password,
+                                     label, f'"{self.out}"')
 
-        with mock.patch.object(builtins, "input", fake_input), \
-                mock.patch.object(gmauty.getpass, "getpass", lambda prompt="": next(secrets)), \
-                redirect_stdout(out):
-            code = gmauty.run(args)
-        return code, out.getvalue()
+    def download(self, essai=False, config_path=None):
+        """Bouton « Télécharger » (ou « Essai ») ; renvoie les messages affichés."""
+        lines = []
+        gmauty.download(config_path or self.config_path, essai, lines.append)
+        return "\n".join(lines)
 
     def files(self):
         return sorted(p.name for p in self.out.iterdir()) if self.out.exists() else []
 
-    def first_launch(self):
-        return self.run_program(
-            inputs=["pas-une-adresse", "maman@gmail.com", "Inexistant", "0-Auto", f'"{self.out}"'],
-            passwords=["mauvais", GOOD_PASSWORD],
-        )
+    # ---- réglages
 
-    def test_premier_lancement(self):
-        code, out = self.first_launch()
-        self.assertEqual(code, 0)
-        self.assertIn("Ce n'est pas une adresse mail", out)
-        self.assertIn("Mot de passe refusé", out)
-        self.assertIn("Libellés existants : 0-Auto, Reçus", out)  # sans INBOX ni dossiers système
+    def test_reglages_valides(self):
+        self.save()
         self.assertEqual(gmauty.read_config_file(self.config_path), {
             "adresse_gmail": "maman@gmail.com", "libelle_gmail": "0-Auto", "dossier_destination": str(self.out)})
-        # le mot de passe n'est mémorisé qu'une fois accepté
         self.assertEqual(self.keyring.store, {(gmauty.KEYRING_SERVICE, "maman@gmail.com"): GOOD_PASSWORD})
-        # premier lancement = essai : rien de téléchargé, rien de mémorisé comme traité
-        self.assertIn("Relancer le programme", out)
+        self.assertTrue(self.out.is_dir())
+
+    def test_mot_de_passe_refuse(self):
+        with self.assertRaisesRegex(gmauty.ConfigError, "Mot de passe refusé"):
+            self.save(password="mauvais")
+        self.assertEqual(self.keyring.store, {})  # rien de mémorisé
+        self.assertFalse(self.config_path.exists())
+
+    def test_libelle_inexistant(self):
+        with self.assertRaises(gmauty.LabelError) as ctx:
+            self.save(label="Inexistant")
+        self.assertEqual(ctx.exception.labels, ["0-Auto", "Reçus"])  # sans INBOX ni dossiers système
+        self.assertFalse(self.config_path.exists())
+
+    def test_mot_de_passe_vide_garde_l_ancien(self):
+        self.save()
+        self.save(password="")  # champ laissé vide : on garde celui enregistré
+        self.assertEqual(self.keyring.store[(gmauty.KEYRING_SERVICE, "maman@gmail.com")], GOOD_PASSWORD)
+
+    def test_premier_mot_de_passe_obligatoire(self):
+        with self.assertRaisesRegex(gmauty.ConfigError, "mot de passe d'application"):
+            self.save(password="")
+
+    def test_adresse_invalide(self):
+        with self.assertRaisesRegex(gmauty.ConfigError, "pas une adresse"):
+            gmauty.check_settings(self.config_path, "maman", GOOD_PASSWORD, "0-Auto", str(self.out))
+
+    # ---- téléchargement
+
+    def test_sans_reglages(self):
+        with self.assertRaisesRegex(gmauty.ConfigError, "Aucun réglage"):
+            self.download()
+
+    def test_essai(self):
+        self.save()
+        out = self.download(essai=True)
+        self.assertIn("3 mail(s) avec pièce jointe dans « 0-Auto », dont 3 nouveau(x)", out)
+        self.assertIn("Rien n'a été téléchargé", out)
         self.assertEqual(self.files(), [])
-        self.assertFalse((self.out / gmauty.DONE_NAME).exists())
 
     def test_classement_puis_relance(self):
-        self.first_launch()
-        code, out = self.run_program()  # mot de passe mémorisé : aucune question
-        self.assertEqual(code, 0)
-        self.assertIn("3 mail(s) avec pièce jointe dans « 0-Auto », dont 3 nouveau(x)", out)
+        self.save()
+        out = self.download()
+        self.assertIn("dont 3 nouveau(x)", out)
         self.assertEqual(self.files(), [
             "2026-12-15_Plomberie-Martin_Devis-cuisine_devis.pdf",
             "2026-12-15_Plomberie-Martin_Devis-cuisine_plan.jpg",
@@ -179,85 +192,56 @@ class BoutEnBout(unittest.TestCase):
             "journal_pieces_jointes.csv",
             "mails_deja_traites.txt",  # à côté du journal, donc partagé par OneDrive
         ])
-        self.assertEqual(len(gmauty.read_ids(self.out / gmauty.DONE_NAME)), 3)  # logo seul compris
         self.assertEqual((self.out / "2026-12-15_Plomberie-Martin_Facture-n4521_scan-0012.pdf").read_bytes(), b"%PDF-1")
         journal = (self.out / "journal_pieces_jointes.csv").read_text(encoding="utf-8-sig")
         self.assertEqual(len(journal.strip().splitlines()), 4)  # en-tête + 3 fichiers
+        self.assertEqual(len(gmauty.read_ids(self.out / gmauty.DONE_NAME)), 3)  # logo seul compris
 
-        code, out = self.run_program()
-        self.assertIn("dont 0 nouveau(x)", out)
+        self.assertIn("dont 0 nouveau(x)", self.download())
         self.assertEqual(len(self.files()), 5)  # aucun doublon
 
     def test_gmail_jamais_modifie(self):
-        self.first_launch()
-        self.run_program()
+        self.save()
+        self.download()
         for server in FakeGmail.instances:
             for cmd in server.commands:
                 self.assertNotIn(cmd[0], {"SELECT", "STORE", "COPY", "MOVE", "EXPUNGE"}, cmd)
-            for cmd in server.commands:
                 if cmd[0] == "FETCH" and "BODY" in cmd[2]:
                     self.assertIn("PEEK", cmd[2])  # le mail reste non lu
 
     def test_identifiants_par_lots(self):
-        self.first_launch()
+        self.save()
         FakeGmail.instances.clear()
-        self.run_program(essai=True)
+        self.download(essai=True)
         msgid_fetches = [c for c in FakeGmail.instances[0].commands if c[0] == "FETCH" and c[2] == "(X-GM-MSGID)"]
         self.assertEqual(msgid_fetches, [("FETCH", "1,2,3", "(X-GM-MSGID)")])
 
-    def test_mot_de_passe_memorise_refuse(self):
-        self.first_launch()
+    def test_mot_de_passe_supprime_chez_google(self):
+        self.save()
         self.keyring.store[(gmauty.KEYRING_SERVICE, "maman@gmail.com")] = "ancien-supprime"
-        code, out = self.run_program(passwords=[GOOD_PASSWORD], essai=True)
-        self.assertEqual(code, 0)
-        self.assertIn("Le mot de passe mémorisé est refusé", out)
-        self.assertEqual(self.keyring.store[(gmauty.KEYRING_SERVICE, "maman@gmail.com")], GOOD_PASSWORD)
-
-    def test_modifier_les_reglages(self):
-        self.first_launch()
-        # Entrée partout : garde les valeurs actuelles
-        code, out = self.run_program(inputs=["", "", ""], configurer=True)
-        self.assertEqual(code, 0)
-        self.assertIn("1/3  Adresse Gmail [maman@gmail.com]", out)  # valeurs actuelles proposées
-        self.assertIn(f"3/3  Dossier où enregistrer les pièces jointes [{self.out}]", out)
-        self.assertEqual(gmauty.read_config_file(self.config_path)["libelle_gmail"], "0-Auto")
-
-    def second_pc(self):
-        """Autre PC : son propre dossier programme, même dossier de destination (OneDrive)."""
-        other = Path(tempfile.mkdtemp())
-        gmauty.save_config(other / "config.json", dict(
-            gmauty.ADVANCED_DEFAULTS, adresse_gmail="maman@gmail.com", libelle_gmail="0-Auto",
-            dossier_destination=str(self.out)))
-        return other / "config.json"
+        with self.assertRaisesRegex(gmauty.ConfigError, "onglet Réglages"):
+            self.download()
 
     def test_plusieurs_pc(self):
-        self.first_launch()
-        self.run_program()  # PC du bureau : classe les 3 mails
-        code, out = self.run_program(config=str(self.second_pc()))  # portable
-        self.assertEqual(code, 0)
-        self.assertIn("dont 0 nouveau(x)", out)
+        """Autre PC : son propre dossier programme, même dossier de destination (OneDrive)."""
+        self.save()
+        self.download()  # PC du bureau
+        laptop = Path(tempfile.mkdtemp()) / "config.json"
+        self.save(config_path=laptop)
+        self.assertIn("dont 0 nouveau(x)", self.download(config_path=laptop))
         self.assertEqual(len(self.files()), 5)  # aucun doublon
 
     def test_reprise_liste_v1_2(self):
         """Jusqu'à la v1.2, la liste était à côté du programme : elle est reprise, rien n'est retéléchargé."""
-        self.first_launch()
+        self.save()
         old_list = self.dir / gmauty.DONE_NAME
         old_list.write_text("gm:1001\ngm:1002\ngm:1003\n", encoding="utf-8")
-        code, out = self.run_program(essai=True)
-        self.assertIn("dont 0 nouveau(x)", out)
+        self.assertIn("dont 0 nouveau(x)", self.download(essai=True))
         self.assertTrue(old_list.exists())  # l'essai ne déplace rien
-        code, out = self.run_program()
-        self.assertIn("dont 0 nouveau(x)", out)
+        self.assertIn("dont 0 nouveau(x)", self.download())
         self.assertFalse(old_list.exists())
         self.assertEqual(gmauty.read_ids(self.out / gmauty.DONE_NAME), {"gm:1001", "gm:1002", "gm:1003"})
         self.assertEqual(self.files(), ["mails_deja_traites.txt"])
-
-    def test_reglages_abimes(self):
-        self.config_path.write_text('{"adresse_gmail": "maman@gmail.com"', encoding="utf-8")
-        code, out = self.run_program(inputs=["maman@gmail.com", "0-Auto", str(self.out)], passwords=[GOOD_PASSWORD])
-        self.assertEqual(code, 0)
-        self.assertIn("mal écrit", out)
-        self.assertEqual(gmauty.load_config(self.config_path)["libelle_gmail"], "0-Auto")
 
 
 if __name__ == "__main__":

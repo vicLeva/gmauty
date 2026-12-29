@@ -36,14 +36,12 @@ jobs:
           grep -n '^VERSION = ' gmauty.py
 
       - name: Construire l'exe
-        run: python -m PyInstaller --onefile --console --icon assets/gmauty.ico --name Gmauty gmauty.py
+        run: python -m PyInstaller --onefile --windowed --icon assets/gmauty.ico --add-data "assets/gmauty.ico;assets" --name Gmauty app.py
 
       - name: Préparer le zip
         shell: pwsh
         run: |
-          New-Item -ItemType Directory paquet | Out-Null
-          Copy-Item dist/Gmauty.exe, packaging/*.bat paquet/
-          Compress-Archive -Path paquet/* -DestinationPath Gmauty.zip
+          Compress-Archive -Path dist/Gmauty.exe -DestinationPath Gmauty.zip
 
       - uses: actions/upload-artifact@v4
         with:
