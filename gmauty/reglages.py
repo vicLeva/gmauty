@@ -12,6 +12,7 @@ import sys
 from pathlib import Path
 
 from . import gmail
+from .traces import logger
 from .nommage import DEFAULT_ORDER, clean_order
 
 try:
@@ -188,4 +189,6 @@ def check_settings(config_path: Path, address: str, password: str, label: str, d
     })
     save_config(config_path, config)
     save_password(address, password)  # seulement une fois accepté par Gmail
+    logger.info("Réglages enregistrés : libellé %s, dossier %s, nom %s, images intégrées ignorées : %s",
+                label, dest, config["ordre_nom"], config["ignorer_images_integrees"])
     return config

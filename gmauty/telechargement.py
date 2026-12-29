@@ -18,6 +18,7 @@ from . import gmail
 from .mails import attachments, decode_subject, mail_date, sender_name
 from .nommage import build_name, unique_path
 from .reglages import ConfigError, connect, load_config
+from .traces import logger
 
 DONE_NAME = "mails_deja_traites.txt"
 JOURNAL_NAME = "journal_pieces_jointes.csv"
@@ -67,12 +68,15 @@ def process(config: dict, imap: imaplib.IMAP4_SSL, program_dir: Path, essai: boo
     ids = gmail.mail_ids(imap, all_uids)
     todo = [(uid, ids[uid]) for uid in all_uids if ids[uid] not in done]
     log(f"{len(all_uids)} mail(s) avec pièce jointe dans « {label} », dont {len(todo)} nouveau(x).")
+    logger.info("%s : %d mail(s) avec pièce jointe, %d nouveau(x)%s", label, len(all_uids), len(todo),
+                " (essai)" if essai else "")
 
     rows, n_mails, n_files = [], 0, 0
     for uid, ident in todo:
         raw = gmail.fetch_message(imap, uid)
         if raw is None:
             log(f"  ! mail {uid.decode()} illisible, ignoré")
+            logger.warning("mail %s illisible", uid.decode())
             continue
         msg = email.message_from_bytes(raw, policy=email.policy.default)
         files, skipped = attachments(msg, config["ignorer_images_integrees"])
@@ -90,6 +94,7 @@ def process(config: dict, imap: imaplib.IMAP4_SSL, program_dir: Path, essai: boo
                     target.write_bytes(content)
                 except OSError as exc:
                     log(f"    ! échec de l'enregistrement : {exc}")
+                    logger.warning("échec de l'enregistrement : %s", exc)
                     saved_ok = False
                     continue
             n_files += 1
@@ -114,7 +119,9 @@ def process(config: dict, imap: imaplib.IMAP4_SSL, program_dir: Path, essai: boo
         except OSError:  # journal ouvert dans Excel ou verrouillé par OneDrive
             write_journal(program_dir / JOURNAL_NAME, rows)
             log("Le journal habituel était ouvert ou verrouillé : écrit à côté du programme.")
+            logger.warning("journal verrouillé, écrit dans %s", program_dir)
 
+    logger.info("%d pièce(s) jointe(s) de %d mail(s)%s", n_files, n_mails, " (essai)" if essai else " enregistrées")
     if essai:
         log(f"\nEssai terminé : {n_files} pièce(s) jointe(s) de {n_mails} mail(s) seraient enregistrées."
             "\nRien n'a été téléchargé.")

@@ -13,7 +13,7 @@ from pathlib import Path
 from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from gmauty import gmail, reglages, telechargement  # noqa: E402
+from gmauty import gmail, reglages, telechargement, traces  # noqa: E402
 
 GOOD_PASSWORD = "abcdabcdabcdabcd"
 
@@ -46,7 +46,7 @@ class FakeGmail:
         },
     }
 
-    def __init__(self, host):
+    def __init__(self, host, timeout=None):
         self.selected = None
         self.commands = []
         FakeGmail.instances.append(self)
@@ -244,6 +244,25 @@ class BoutEnBout(unittest.TestCase):
         self.save(config_path=laptop)
         self.assertIn("dont 0 nouveau(x)", self.download(config_path=laptop))
         self.assertEqual(len(self.files()), 5)  # aucun doublon
+
+    def test_internet_coupe(self):
+        self.save()
+        with mock.patch.object(gmail.imaplib, "IMAP4_SSL", side_effect=OSError("getaddrinfo failed")):
+            with self.assertRaisesRegex(ConnectionError, "Internet est-il coupé"):
+                self.download()
+
+    def test_fichier_gmauty_log(self):
+        traces.start(self.dir)
+        handler = traces.logger.handlers[-1]
+        self.addCleanup(handler.close)
+        self.addCleanup(traces.logger.removeHandler, handler)
+        self.save()
+        self.download()
+        text = (self.dir / traces.LOG_NAME).read_text(encoding="utf-8")
+        self.assertIn("Gmauty dev démarre", text)
+        self.assertIn("Réglages enregistrés : libellé 0-Auto", text)
+        self.assertIn("3 pièce(s) jointe(s) de 2 mail(s) enregistrées", text)
+        self.assertNotIn("Facture", text)  # rien du contenu des mails
 
     def test_reprise_liste_v1_2(self):
         """Jusqu'à la v1.2, la liste était à côté du programme : elle est reprise, rien n'est retéléchargé."""

@@ -16,10 +16,11 @@ import webbrowser
 from pathlib import Path
 from tkinter import filedialog, scrolledtext, ttk
 
-from . import VERSION, gmail, reglages
+from . import VERSION, gmail, reglages, traces
 from .mise_a_jour import RELEASES_PAGE, latest_version
 from .nommage import NAME_PARTS, example_name
 from .telechargement import download
+from .traces import logger
 
 BLUE, GREEN, RED, GREY = "#0B57D0", "#137333", "#B3261E", "#5F6368"
 NO_PART = "(rien)"
@@ -221,7 +222,7 @@ class App:
             if isinstance(error, reglages.ConfigError):
                 self.write(f"\n⚠ {error}")
             elif error is not None:
-                self.write(f"\nErreur : {error}")
+                self.write(f"\nErreur : {error}\n(Détails dans {traces.LOG_NAME}, à côté du programme.)")
 
         self.run_task(lambda log: download(self.config_path, essai, log), done)
 
@@ -245,6 +246,10 @@ class App:
             try:
                 self.events.put(("done", (on_done, work(log), None)))
             except Exception as exc:  # affiché dans la fenêtre
+                if isinstance(exc, reglages.ConfigError):
+                    logger.warning("%s", exc)
+                else:
+                    logger.exception("Erreur")
                 self.events.put(("done", (on_done, None, exc)))
 
         threading.Thread(target=worker, daemon=True).start()
@@ -297,6 +302,8 @@ def main():
             ctypes.windll.shcore.SetProcessDpiAwareness(1)
         except Exception:
             pass
+    traces.start(reglages.app_dir())
     root = tk.Tk()
+    root.report_callback_exception = lambda *exc: logger.error("Erreur dans la fenêtre", exc_info=exc)
     App(root, reglages.app_dir() / "config.json")
     root.mainloop()

@@ -17,7 +17,11 @@ APP_PASSWORD_URL = "https://myaccount.google.com/apppasswords"
 
 def try_login(address: str, password: str) -> imaplib.IMAP4_SSL | None:
     """Nouvelle connexion à chaque essai : Gmail peut couper après un mot de passe refusé."""
-    imap = imaplib.IMAP4_SSL(SERVER)
+    try:
+        # délai : sans lui, une connexion Wi-Fi coupée en plein travail bloquerait la fenêtre
+        imap = imaplib.IMAP4_SSL(SERVER, timeout=60)
+    except OSError as exc:
+        raise ConnectionError(f"Impossible de joindre Gmail : Internet est-il coupé ? ({exc})") from exc
     try:
         imap.login(address, password)
         return imap

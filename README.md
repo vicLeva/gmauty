@@ -91,6 +91,7 @@ The two `.bat` files left by versions 1.3 and earlier can be deleted.
 | The antivirus blocks the program       | Allow `Gmauty.exe` in the antivirus.                                        |
 | Windows blocks it with no "Run anyway" button | That's *Smart App Control*, which blocks unsigned programs. It can be turned off in *Windows Security* > *App & browser control* > *Smart App Control settings*. |
 | Process all messages again             | Delete `mails_deja_traites.txt` in the destination folder.                  |
+| Any other problem                      | Send the `gmauty.log` file, next to the program, to whoever helps you (it contains no message subject or sender). |
 
 ---
 
@@ -126,6 +127,7 @@ Code, in `gmauty/`:
 | `nommage.py`        | file names                                                   |
 | `gmail.py`          | everything that talks to Gmail (IMAP)                        |
 | `mise_a_jour.py`    | checks GitHub for a new version                              |
+| `traces.py`         | `gmauty.log` next to the program, for remote support         |
 
 Only Gmail is supported for now. Another provider (Outlook…) would be a module next to `gmail.py`
 offering the same functions; the other modules only use those.
@@ -223,6 +225,7 @@ Les deux fichiers `.bat` des versions 1.3 et précédentes peuvent être supprim
 | L'antivirus bloque le programme  | Autoriser `Gmauty.exe` dans l'antivirus.                                  |
 | Windows bloque sans bouton « Exécuter quand même » | C'est le *Contrôle intelligent des applications*, qui bloque les programmes non signés. Il se désactive dans *Sécurité Windows* > *Contrôle des applications et du navigateur* > *Paramètres du contrôle intelligent des applications*. |
 | Retraiter tous les mails         | Supprimer `mails_deja_traites.txt` dans le dossier de destination.        |
+| Autre problème                   | Envoyer le fichier `gmauty.log`, à côté du programme, à la personne qui aide (il ne contient ni objet ni expéditeur de mail). |
 
 ### Confidentialité
 
