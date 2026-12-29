@@ -249,7 +249,9 @@ class App:
                 self.refresh_summary()
                 self.set_status("Réglages enregistrés.", GREEN)
                 self.tabs.select(0)
-                self.write("Réglages enregistrés. Cocher « Mode essai » pour voir d'abord ce que le programme ferait.")
+                self.clear_log()  # un seul message, même après plusieurs enregistrements
+                self.write(f"Réglages enregistrés : mails de {reglages.mailbox_name(config)}.\n"
+                           "Cocher « Mode essai » pour voir d'abord ce que le programme ferait.")
                 self.load_labels()
             else:
                 if isinstance(error, reglages.LabelError):
