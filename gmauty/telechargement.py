@@ -1,8 +1,8 @@
 """Bouton « Télécharger » : enregistre et renomme les pièces jointes des nouveaux mails.
 
-Les mails déjà traités sont notés dans mails_deja_traites.txt, dans le dossier de
-destination, à côté du journal : les PC qui enregistrent dans le même dossier
-OneDrive partagent donc cette liste.
+Les mails déjà traités sont notés dans gmauty_mails_traites.txt, dans le dossier
+d'arrivée, à côté du journal : les PC qui enregistrent dans le même dossier
+OneDrive partagent donc cette liste. Les fichiers créés par Gmauty commencent tous par « gmauty ».
 """
 
 from __future__ import annotations
@@ -20,8 +20,11 @@ from .nommage import build_name, unique_path
 from .reglages import ConfigError, connect, load_config
 from .traces import logger
 
-DONE_NAME = "mails_deja_traites.txt"
-JOURNAL_NAME = "journal_pieces_jointes.csv"
+DONE_NAME = "gmauty_mails_traites.txt"
+JOURNAL_NAME = "gmauty_journal_telechargements.csv"
+# Noms jusqu'à la v1.4 : l'ancienne liste est toujours lue, pour ne rien retélécharger
+OLD_DONE_NAME = "mails_deja_traites.txt"
+OLD_JOURNAL_NAME = "journal_pieces_jointes.csv"
 JOURNAL_FIELDS = ["traite_le", "date_mail", "expediteur", "objet", "nom_origine", "nouveau_nom", "chemin"]
 
 
@@ -58,12 +61,19 @@ def process(config: dict, imap: imaplib.IMAP4_SSL, program_dir: Path, essai: boo
         raise ConfigError(f"Le libellé « {label} » est introuvable dans Gmail.")
     all_uids = gmail.search_with_attachments(imap)
 
-    # Jusqu'à la v1.2, la liste était à côté du programme : on la reprend une fois, puis on la supprime
-    old_list = program_dir / DONE_NAME
-    done = read_ids(done_path) | read_ids(old_list)
-    if not essai and old_list.exists() and old_list.resolve() != done_path.resolve():
-        done_path.write_text("".join(i + "\n" for i in sorted(done)), encoding="utf-8")
-        old_list.unlink()
+    # Anciennes listes, recopiées dans la nouvelle :
+    # - v1.3 et v1.4 : ancien nom, dans le dossier d'arrivée. Elle y reste : un autre PC
+    #   pas encore mis à jour s'en sert encore. Elle pourra être supprimée ensuite.
+    # - jusqu'à la v1.2 : à côté du programme, propre à ce PC, donc supprimée une fois recopiée.
+    shared_old = out_dir / OLD_DONE_NAME
+    local_old = program_dir / OLD_DONE_NAME
+    saved = read_ids(done_path)
+    done = saved | read_ids(shared_old) | read_ids(local_old)
+    if not essai:
+        if done != saved:
+            done_path.write_text("".join(i + "\n" for i in sorted(done)), encoding="utf-8")
+        if local_old.exists() and local_old.resolve() != shared_old.resolve():
+            local_old.unlink()
 
     ids = gmail.mail_ids(imap, all_uids)
     todo = [(uid, ids[uid]) for uid in all_uids if ids[uid] not in done]

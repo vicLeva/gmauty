@@ -142,7 +142,8 @@ class BoutEnBout(unittest.TestCase):
         self.save()
         self.assertEqual(reglages.read_config_file(self.config_path), {
             "adresse_gmail": "maman@gmail.com", "libelle_gmail": "0-Auto", "dossier_destination": str(self.out),
-            "ordre_nom": ["date", "expediteur", "objet", "original"], "ignorer_images_integrees": True})
+            "dossier_majeurs": "", "ordre_nom": ["date", "expediteur", "objet", "original"],
+            "ignorer_images_integrees": True, "tri_parties": ["expediteur", "objet", "original"]})
         self.assertEqual(self.keyring.store, {(reglages.KEYRING_SERVICE, "maman@gmail.com"): GOOD_PASSWORD})
         self.assertTrue(self.out.is_dir())
 
@@ -192,11 +193,11 @@ class BoutEnBout(unittest.TestCase):
             "2026-12-15_Plomberie-Martin_Devis-cuisine_devis.pdf",
             "2026-12-15_Plomberie-Martin_Devis-cuisine_plan.jpg",
             "2026-12-15_Plomberie-Martin_Facture-n4521_scan-0012.pdf",
-            "journal_pieces_jointes.csv",
-            "mails_deja_traites.txt",  # à côté du journal, donc partagé par OneDrive
+            "gmauty_journal_telechargements.csv",
+            "gmauty_mails_traites.txt",  # à côté du journal, donc partagé par OneDrive
         ])
         self.assertEqual((self.out / "2026-12-15_Plomberie-Martin_Facture-n4521_scan-0012.pdf").read_bytes(), b"%PDF-1")
-        journal = (self.out / "journal_pieces_jointes.csv").read_text(encoding="utf-8-sig")
+        journal = (self.out / telechargement.JOURNAL_NAME).read_text(encoding="utf-8-sig")
         self.assertEqual(len(journal.strip().splitlines()), 4)  # en-tête + 3 fichiers
         self.assertEqual(len(telechargement.read_ids(self.out / telechargement.DONE_NAME)), 3)  # logo seul compris
 
@@ -267,14 +268,32 @@ class BoutEnBout(unittest.TestCase):
     def test_reprise_liste_v1_2(self):
         """Jusqu'à la v1.2, la liste était à côté du programme : elle est reprise, rien n'est retéléchargé."""
         self.save()
-        old_list = self.dir / telechargement.DONE_NAME
+        old_list = self.dir / telechargement.OLD_DONE_NAME
         old_list.write_text("gm:1001\ngm:1002\ngm:1003\n", encoding="utf-8")
         self.assertIn("dont 0 nouveau(x)", self.download(essai=True))
         self.assertTrue(old_list.exists())  # l'essai ne déplace rien
         self.assertIn("dont 0 nouveau(x)", self.download())
         self.assertFalse(old_list.exists())
         self.assertEqual(telechargement.read_ids(self.out / telechargement.DONE_NAME), {"gm:1001", "gm:1002", "gm:1003"})
-        self.assertEqual(self.files(), ["mails_deja_traites.txt"])
+        self.assertEqual(self.files(), ["gmauty_mails_traites.txt"])
+
+    def test_reprise_liste_v1_4(self):
+        """v1.3-v1.4 : ancien nom, dans le dossier d'arrivée. Recopiée, et laissée pour les PC pas encore à jour."""
+        self.save()
+        old_list = self.out / telechargement.OLD_DONE_NAME
+        old_list.write_text("gm:1001\ngm:1002\n", encoding="utf-8")
+        self.assertIn("dont 1 nouveau(x)", self.download(essai=True))
+        self.assertFalse((self.out / telechargement.DONE_NAME).exists())  # l'essai n'écrit rien
+        self.assertIn("dont 1 nouveau(x)", self.download())
+        self.assertTrue(old_list.exists())
+        self.assertEqual(telechargement.read_ids(self.out / telechargement.DONE_NAME),
+                         {"gm:1001", "gm:1002", "gm:1003"})
+        # un PC encore en v1.4 ajoute un mail à l'ancienne liste : il n'est pas retéléchargé
+        old_list.write_text("gm:1001\ngm:1002\ngm:1003\n", encoding="utf-8")
+        self.assertIn("dont 0 nouveau(x)", self.download())
+        # une fois tous les PC à jour, l'ancienne liste peut être supprimée sans rien retélécharger
+        old_list.unlink()
+        self.assertIn("dont 0 nouveau(x)", self.download())
 
 
 if __name__ == "__main__":

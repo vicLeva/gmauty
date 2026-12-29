@@ -1,7 +1,7 @@
 """La fenêtre. Aucune logique ici : elle appelle les autres modules.
 
-Onglet « Pièces jointes » : télécharger (ou faire un essai) et suivre ce qui se passe.
-Onglet « Réglages » : adresse Gmail, mot de passe d'application, libellé, dossier, réglages avancés.
+Onglet « Pièces jointes » : télécharger, trier, et suivre ce qui se passe ; « Mode essai » pour tout voir sans rien faire.
+Onglet « Réglages » : adresse Gmail, mot de passe d'application, libellé, dossiers, réglages avancés.
 Les opérations réseau tournent dans un fil à part pour que la fenêtre reste réactive.
 """
 
@@ -18,11 +18,13 @@ from tkinter import filedialog, scrolledtext, ttk
 
 from . import VERSION, gmail, reglages, traces
 from .mise_a_jour import RELEASES_PAGE, latest_version
-from .nommage import NAME_PARTS, example_name
+from .nommage import NAME_PARTS, SEARCHABLE_PARTS, example_name
 from .telechargement import download
 from .traces import logger
+from .tri import sort_arrival
 
 BLUE, GREEN, RED, GREY = "#0B57D0", "#137333", "#B3261E", "#5F6368"
+YELLOW = "#FEEFC3"
 NO_PART = "(rien)"
 
 
@@ -67,17 +69,21 @@ class App:
 
         buttons = ttk.Frame(tab)
         buttons.pack(fill="x", pady=10)
-        self.download_btn = ttk.Button(buttons, text="Télécharger les pièces jointes",
-                                       command=lambda: self.start_download(essai=False))
+        self.download_btn = ttk.Button(buttons, text="Télécharger les pièces jointes", command=self.start_download)
         self.download_btn.pack(side="left", ipadx=10, ipady=6)
-        self.trial_btn = ttk.Button(buttons, text="Essai (ne télécharge rien)",
-                                    command=lambda: self.start_download(essai=True))
-        self.trial_btn.pack(side="left", padx=8, ipady=6)
-        ttk.Button(buttons, text="Ouvrir le dossier", command=self.open_folder).pack(side="right", ipady=6)
+        self.sort_btn = ttk.Button(buttons, text="Trier les fichiers", command=self.start_sort)
+        self.sort_btn.pack(side="left", padx=8, ipadx=10, ipady=6)
+        ttk.Button(buttons, text="Ouvrir le dossier d'arrivée", command=self.open_folder).pack(side="right", ipady=6)
+
+        # Mode essai : vaut pour les deux boutons ; désactivé à chaque lancement pour ne pas l'oublier
+        self.essai = tk.BooleanVar(value=False)
+        ttk.Checkbutton(tab, text="Mode essai", variable=self.essai, command=self.refresh_essai).pack(anchor="w")
+        self.essai_banner = tk.Label(tab, bg=YELLOW, pady=4,
+                                     text="Mode essai : rien n'est téléchargé ni déplacé, le programme montre ce qu'il ferait.")
 
         self.log = scrolledtext.ScrolledText(tab, height=16, wrap="word", state="disabled",
                                              font=("Segoe UI", 10), relief="flat", borderwidth=1)
-        self.log.pack(fill="both", expand=True)
+        self.log.pack(fill="both", expand=True, pady=(8, 0))
 
     def build_settings_tab(self):
         tab = ttk.Frame(self.tabs, padding=16)
@@ -87,6 +93,7 @@ class App:
         self.password = tk.StringVar()
         self.label = tk.StringVar()
         self.dest = tk.StringVar()
+        self.persons_dir = tk.StringVar()
 
         def row(r, text, widget, hint=None):
             ttk.Label(tab, text=text).grid(row=r, column=0, sticky="w", pady=(10, 0), padx=(0, 12))
@@ -103,11 +110,17 @@ class App:
         self.password_hint.grid(row=3, column=1, columnspan=2, sticky="w")
         self.label_box = ttk.Combobox(tab, textvariable=self.label)
         row(4, "Libellé Gmail", self.label_box)
-        row(5, "Dossier de destination", ttk.Entry(tab, textvariable=self.dest))
-        ttk.Button(tab, text="Parcourir…", command=self.browse).grid(row=5, column=2, padx=(8, 0), pady=(10, 0))
+        row(5, "Dossier d'arrivée", ttk.Entry(tab, textvariable=self.dest))
+        ttk.Button(tab, text="Parcourir…", command=lambda: self.browse(self.dest, "Dossier d'arrivée")
+                   ).grid(row=5, column=2, padx=(8, 0), pady=(10, 0))
+        row(6, "Dossier des majeurs", ttk.Entry(tab, textvariable=self.persons_dir),
+            ttk.Label(tab, foreground=GREY, text="Pour le tri : chaque sous-dossier au nom en MAJUSCULES (ex. DUPONT)"
+                                                 " est le dossier d'un majeur."))
+        ttk.Button(tab, text="Parcourir…", command=lambda: self.browse(self.persons_dir, "Dossier des majeurs")
+                   ).grid(row=6, column=2, padx=(8, 0), pady=(10, 0))
 
         advanced = ttk.LabelFrame(tab, text="Réglages avancés", padding=10)
-        advanced.grid(row=6, column=0, columnspan=3, sticky="ew", pady=(20, 0))
+        advanced.grid(row=8, column=0, columnspan=3, sticky="ew", pady=(20, 0))
         ttk.Label(advanced, text="Ordre des parties du nom des fichiers :").grid(row=0, column=0, columnspan=7, sticky="w")
         self.order = [tk.StringVar() for _ in NAME_PARTS]
         for i, var in enumerate(self.order):
@@ -123,11 +136,20 @@ class App:
         ttk.Checkbutton(advanced, variable=self.skip_images,
                         text="Ignorer les logos et images de signature (petites images affichées dans le texte du mail)"
                         ).grid(row=3, column=0, columnspan=7, sticky="w", pady=(8, 0))
+        searched = ttk.Frame(advanced)
+        searched.grid(row=4, column=0, columnspan=7, sticky="w", pady=(12, 0))
+        ttk.Label(searched, text="Le tri cherche le nom du majeur dans :").pack(side="left")
+        self.sort_parts = {part: tk.BooleanVar(value=True) for part in SEARCHABLE_PARTS}
+        for part, var in self.sort_parts.items():
+            ttk.Checkbutton(searched, text=NAME_PARTS[part], variable=var).pack(side="left", padx=(8, 0))
+        ttk.Label(advanced, foreground=GREY,
+                  text="Ce qui est ajouté à la main à la fin du nom, après un « _ », est toujours pris en compte."
+                  ).grid(row=5, column=0, columnspan=7, sticky="w")
 
         self.save_btn = ttk.Button(tab, text="Enregistrer", command=self.save_settings)
-        self.save_btn.grid(row=7, column=1, sticky="w", pady=(16, 0), ipadx=10, ipady=4)
+        self.save_btn.grid(row=9, column=1, sticky="w", pady=(16, 0), ipadx=10, ipady=4)
         self.status = ttk.Label(tab, wraplength=480, justify="left")
-        self.status.grid(row=8, column=1, columnspan=2, sticky="w", pady=(10, 0))
+        self.status.grid(row=10, column=1, columnspan=2, sticky="w", pady=(10, 0))
 
     # ------------------------------------------------------------ réglages
 
@@ -146,6 +168,9 @@ class App:
             parts = config["ordre_nom"]
             var.set(NAME_PARTS[parts[i]] if i < len(parts) else NO_PART)
         self.skip_images.set(config["ignorer_images_integrees"])
+        self.persons_dir.set(config["dossier_majeurs"])
+        for part, var in self.sort_parts.items():
+            var.set(part in config["tri_parties"])
         self.refresh_example()
         self.refresh_summary()
         if not self.configured():
@@ -177,10 +202,10 @@ class App:
         order = self.chosen_order()
         self.example.config(text=f"Exemple : {example_name(order)}" if order else "Choisir au moins une partie.")
 
-    def browse(self):
-        folder = filedialog.askdirectory(initialdir=self.dest.get() or None, title="Dossier de destination")
+    def browse(self, var: tk.StringVar, title: str):
+        folder = filedialog.askdirectory(initialdir=var.get() or None, title=title)
         if folder:
-            self.dest.set(os.path.normpath(folder))
+            var.set(os.path.normpath(folder))
 
     def save_settings(self):
         order = self.chosen_order()
@@ -188,7 +213,8 @@ class App:
             self.set_status("Choisir au moins une partie pour le nom des fichiers.", RED)
             return
         values = (self.address.get(), self.password.get(), self.label.get(), self.dest.get(),
-                  order, self.skip_images.get())
+                  order, self.skip_images.get(), self.persons_dir.get(),
+                  [part for part, var in self.sort_parts.items() if var.get()])
         self.set_status("Vérification auprès de Gmail…", GREY)
 
         def done(config, error):
@@ -198,7 +224,7 @@ class App:
                 self.refresh_summary()
                 self.set_status("Réglages enregistrés.", GREEN)
                 self.tabs.select(0)
-                self.write("Réglages enregistrés. Cliquer sur « Essai » pour voir ce que le programme ferait.")
+                self.write("Réglages enregistrés. Cocher « Mode essai » pour voir d'abord ce que le programme ferait.")
             else:
                 if isinstance(error, reglages.LabelError):
                     self.label_box.config(values=error.labels)
@@ -211,20 +237,41 @@ class App:
 
     # ------------------------------------------------------------ téléchargement
 
-    def start_download(self, essai: bool):
+    def refresh_essai(self):
+        if self.essai.get():
+            self.essai_banner.pack(fill="x", before=self.log, pady=(6, 0))
+        else:
+            self.essai_banner.pack_forget()
+
+    def start_download(self):
         if not self.configured():
-            self.tabs.select(1)
-            self.set_status("Remplir les réglages, puis cliquer sur Enregistrer.", BLUE)
+            self.go_to_settings("Remplir les réglages, puis cliquer sur Enregistrer.")
             return
+        essai = self.essai.get()
         self.clear_log()
+        self.run_task(lambda log: download(self.config_path, essai, log), self.show_error)
 
-        def done(result, error):
-            if isinstance(error, reglages.ConfigError):
-                self.write(f"\n⚠ {error}")
-            elif error is not None:
-                self.write(f"\nErreur : {error}\n(Détails dans {traces.LOG_NAME}, à côté du programme.)")
+    def start_sort(self):
+        try:
+            config = reglages.load_config(self.config_path)
+        except reglages.ConfigError:
+            config = {}
+        if not config.get("dossier_majeurs"):
+            self.go_to_settings("Choisir le dossier des majeurs, puis cliquer sur Enregistrer.")
+            return
+        essai = self.essai.get()
+        self.clear_log()
+        self.run_task(lambda log: sort_arrival(self.config_path, essai, log), self.show_error)
 
-        self.run_task(lambda log: download(self.config_path, essai, log), done)
+    def go_to_settings(self, message: str):
+        self.tabs.select(1)
+        self.set_status(message, BLUE)
+
+    def show_error(self, result, error):
+        if isinstance(error, reglages.ConfigError):
+            self.write(f"\n⚠ {error}")
+        elif error is not None:
+            self.write(f"\nErreur : {error}\n(Détails dans {traces.LOG_NAME}, à côté du programme.)")
 
     def open_folder(self):
         folder = Path(self.dest.get()).expanduser()
@@ -274,7 +321,7 @@ class App:
     def set_busy(self, busy: bool):
         self.busy = busy
         state = "disabled" if busy else "normal"
-        for button in (self.download_btn, self.trial_btn, self.save_btn):
+        for button in (self.download_btn, self.sort_btn, self.save_btn):
             button.config(state=state)
         self.root.config(cursor="watch" if busy else "")
 
@@ -305,5 +352,5 @@ def main():
     traces.start(reglages.app_dir())
     root = tk.Tk()
     root.report_callback_exception = lambda *exc: logger.error("Erreur dans la fenêtre", exc_info=exc)
-    App(root, reglages.app_dir() / "config.json")
+    App(root, reglages.config_path())
     root.mainloop()

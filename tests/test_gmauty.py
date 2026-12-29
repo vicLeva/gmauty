@@ -51,7 +51,7 @@ class Nommage(unittest.TestCase):
     def test_sans_objet(self):
         msg = make_mail("", "x@y.z", "texte", [])
         self.assertEqual(nommage.build_name(ORDER, msg, "été 2026 – relevé.xlsx"),
-                         "2026-12-15_x_ete-2026-releve.xlsx")
+                         "2026-12-15_x_sans-objet_ete-2026-releve.xlsx")  # chaque partie garde sa place
 
     def test_ordre_choisi(self):
         msg = make_mail("Facture", "Martin <a@b.c>", "", [])
@@ -63,12 +63,17 @@ class Nommage(unittest.TestCase):
         self.assertEqual(nommage.clean_order([]), ORDER)
         self.assertEqual(nommage.clean_order("date"), ORDER)
 
-    def test_tout_vide(self):
-        self.assertEqual(nommage.join_parts(["objet"], {"objet": ""}, "PDF"), "piece-jointe.pdf")
+    def test_parties_vides_remplacees(self):
+        self.assertEqual(nommage.join_parts(["date", "objet", "original"], {"original": "-"}, "PDF"),
+                         "sans-date_sans-objet_sans-nom.pdf")
 
-    def test_longueur_max(self):
-        name = nommage.join_parts(["objet"], {"objet": "a" * 300}, "pdf")
-        self.assertEqual(len(name), nommage.MAX_NAME_LENGTH + len(".pdf"))
+    def test_longueur_max_par_partie(self):
+        long = "-".join(["mot"] * 100)
+        name = nommage.join_parts(["objet", "original"], {"objet": long, "original": "scan"}, "pdf")
+        objet, original = name[:-len(".pdf")].split("_")
+        self.assertLessEqual(len(objet), nommage.MAX_PART_LENGTH)
+        self.assertFalse(objet.endswith("-"))
+        self.assertEqual(original, "scan")  # la dernière partie n'est pas coupée
 
     def test_nom_unique(self):
         with tempfile.TemporaryDirectory() as d:
@@ -162,12 +167,21 @@ class Reglages(unittest.TestCase):
         path = self.write("{}")
         config = reglages.with_defaults({"adresse_gmail": "a@gmail.com", "libelle_gmail": "0-Auto",
                                          "dossier_destination": "C:/x", "ordre_nom": ["objet", "date"],
-                                         "ignorer_images_integrees": False})
+                                         "ignorer_images_integrees": False, "dossier_majeurs": '"D:\\Majeurs"',
+                                         "tri_parties": ["original", "objet", "date"]})
         reglages.save_config(path, config)
         self.assertEqual(reglages.read_config_file(path),
                          {"adresse_gmail": "a@gmail.com", "libelle_gmail": "0-Auto", "dossier_destination": "C:/x",
-                          "ordre_nom": ["objet", "date"], "ignorer_images_integrees": False})
+                          "dossier_majeurs": "D:\\Majeurs", "ordre_nom": ["objet", "date"],
+                          "ignorer_images_integrees": False, "tri_parties": ["objet", "original"]})
         self.assertEqual(reglages.load_config(path)["ordre_nom"], ["objet", "date"])
+
+    def test_ancien_fichier_de_reglages_renomme(self):
+        d = Path(tempfile.mkdtemp())
+        (d / "config.json").write_text("{}", encoding="utf-8")
+        with mock.patch.object(reglages, "app_dir", return_value=d):
+            self.assertEqual(reglages.config_path(), d / "gmauty_config.json")
+        self.assertEqual(sorted(p.name for p in d.iterdir()), ["gmauty_config.json"])
 
     def test_guillemets_copier_chemin(self):
         self.assertEqual(reglages.normalize_path('"C:\\Users\\moi\\Pieces"'), "C:\\Users\\moi\\Pieces")

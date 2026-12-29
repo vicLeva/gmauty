@@ -1,4 +1,4 @@
-"""Réglages : config.json (à côté du programme) et mot de passe d'application.
+"""Réglages : gmauty_config.json (à côté du programme) et mot de passe d'application.
 
 Le mot de passe est gardé dans le gestionnaire d'identifiants de Windows, jamais dans un fichier.
 """
@@ -13,7 +13,7 @@ from pathlib import Path
 
 from . import gmail
 from .traces import logger
-from .nommage import DEFAULT_ORDER, clean_order
+from .nommage import DEFAULT_ORDER, SEARCHABLE_PARTS, clean_order
 
 try:
     import keyring
@@ -27,13 +27,15 @@ DEFAULT_LABEL = "0-Auto"
 MAIN_KEYS = {
     "adresse_gmail": "adresse Gmail à lire",
     "libelle_gmail": "libellé Gmail des mails à traiter",
-    "dossier_destination": "dossier où enregistrer les pièces jointes",
+    "dossier_destination": "dossier d'arrivée des pièces jointes",
 }
 
-# Réglages avancés et leurs valeurs par défaut
+# Réglages facultatifs et leurs valeurs par défaut
 ADVANCED_DEFAULTS = {
+    "dossier_majeurs": "",  # pour le tri ; vide : pas de tri
     "ordre_nom": list(DEFAULT_ORDER),
     "ignorer_images_integrees": True,
+    "tri_parties": list(SEARCHABLE_PARTS),  # parties du nom où le tri cherche le majeur
 }
 
 
@@ -52,7 +54,7 @@ class LabelError(ConfigError):
         self.labels = labels
 
 
-# ---------------------------------------------------------------- config.json
+# ---------------------------------------------------------------- gmauty_config.json
 
 def app_dir() -> Path:
     """Dossier du programme (celui de l'exe une fois empaqueté, sinon la racine du dépôt)."""
@@ -61,12 +63,27 @@ def app_dir() -> Path:
     return Path(__file__).resolve().parent.parent
 
 
+CONFIG_NAME = "gmauty_config.json"
+OLD_CONFIG_NAME = "config.json"  # jusqu'à la v1.4
+
+
+def config_path() -> Path:
+    """Fichier des réglages ; celui d'une version précédente est renommé."""
+    path, old = app_dir() / CONFIG_NAME, app_dir() / OLD_CONFIG_NAME
+    if old.exists() and not path.exists():
+        try:
+            old.rename(path)
+        except OSError:  # dossier en lecture seule : on continue avec l'ancien nom
+            return old
+    return path
+
+
 def default_destination() -> Path:
     return Path.home() / "Documents" / "Pieces jointes Gmail"
 
 
 def read_config_file(path: Path) -> dict:
-    """Lit config.json tel quel (sans vérifier les réglages)."""
+    """Lit gmauty_config.json tel quel (sans vérifier les réglages)."""
     text = path.read_text(encoding="utf-8-sig")  # accepte un fichier enregistré avec BOM (Bloc-notes)
     # Chemin Windows collé tel quel (C:\Users\...) : chaque « \ » est pris pour une vraie barre.
     # Sans cela, « C:\temp\new » serait lu avec une tabulation et un retour à la ligne.
@@ -93,6 +110,9 @@ def with_defaults(data: dict) -> dict:
     config.update(data)
     config["ordre_nom"] = clean_order(config["ordre_nom"])
     config["ignorer_images_integrees"] = bool(config["ignorer_images_integrees"])
+    parts = config["tri_parties"] if isinstance(config["tri_parties"], list) else SEARCHABLE_PARTS
+    config["tri_parties"] = [p for p in SEARCHABLE_PARTS if p in parts]
+    config["dossier_majeurs"] = normalize_path(str(config["dossier_majeurs"] or ""))
     return config
 
 
@@ -153,9 +173,11 @@ def connect(config: dict) -> imaplib.IMAP4_SSL:
 # ---------------------------------------------------------------- bouton « Enregistrer »
 
 def check_settings(config_path: Path, address: str, password: str, label: str, dest: str,
-                   order: list[str] | None = None, skip_embedded_images: bool = True) -> dict:
-    """Vérifie les réglages auprès de Gmail, puis les enregistre (config.json + mot de passe).
+                   order: list[str] | None = None, skip_embedded_images: bool = True,
+                   persons_dir: str = "", sort_parts: list[str] | None = None) -> dict:
+    """Vérifie les réglages auprès de Gmail, puis les enregistre (gmauty_config.json + mot de passe).
     Mot de passe vide : on garde celui déjà enregistré pour cette adresse."""
+    persons_dir = normalize_path(persons_dir)
     address, label, dest = address.strip(), label.strip(), normalize_path(dest)
     password = password.replace(" ", "").strip() or stored_password(address) or ""
     if "@" not in address:
@@ -165,7 +187,10 @@ def check_settings(config_path: Path, address: str, password: str, label: str, d
     if not label:
         raise ConfigError("Indiquer le libellé Gmail des mails à traiter.")
     if not dest:
-        raise ConfigError("Choisir le dossier où enregistrer les pièces jointes.")
+        raise ConfigError("Choisir le dossier d'arrivée des pièces jointes.")
+    # Pas créé s'il manque : une faute de frappe donnerait un dossier vide
+    if persons_dir and not Path(persons_dir).expanduser().is_dir():
+        raise ConfigError(f"Le dossier des majeurs « {persons_dir} » est introuvable.")
 
     imap = gmail.try_login(address, password)
     if imap is None:
@@ -186,9 +211,12 @@ def check_settings(config_path: Path, address: str, password: str, label: str, d
         "adresse_gmail": address, "libelle_gmail": label, "dossier_destination": dest,
         "ordre_nom": order if order is not None else ADVANCED_DEFAULTS["ordre_nom"],
         "ignorer_images_integrees": skip_embedded_images,
+        "dossier_majeurs": persons_dir,
+        "tri_parties": sort_parts if sort_parts is not None else ADVANCED_DEFAULTS["tri_parties"],
     })
     save_config(config_path, config)
     save_password(address, password)  # seulement une fois accepté par Gmail
-    logger.info("Réglages enregistrés : libellé %s, dossier %s, nom %s, images intégrées ignorées : %s",
-                label, dest, config["ordre_nom"], config["ignorer_images_integrees"])
+    logger.info("Réglages enregistrés : libellé %s, arrivée %s, majeurs %s, nom %s, images intégrées ignorées : %s,"
+                " tri dans %s", label, dest, persons_dir or "-", config["ordre_nom"],
+                config["ignorer_images_integrees"], config["tri_parties"])
     return config

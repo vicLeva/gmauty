@@ -62,10 +62,36 @@ class Fenetre(unittest.TestCase):
         self.assertEqual(w.chosen_order(), ["expediteur", "objet", "date"])
         self.assertEqual(w.example.cget("text"), "Exemple : Plomberie-Martin_Facture-n4521_2026-12-15.pdf")
 
+    def test_reglages_du_tri_affiches(self):
+        w = self.open('{"adresse_gmail": "maman@gmail.com", "libelle_gmail": "Factures", '
+                      '"dossier_destination": "C:/Archives", "dossier_majeurs": "D:/Majeurs", '
+                      '"tri_parties": ["objet"]}')
+        self.assertEqual(w.persons_dir.get(), "D:/Majeurs")
+        self.assertEqual({p: v.get() for p, v in w.sort_parts.items()},
+                         {"expediteur": False, "objet": True, "original": False})
+
+    def test_mode_essai(self):
+        w = self.open()
+        self.assertFalse(w.essai.get())  # désactivé à chaque lancement
+        self.assertFalse(w.essai_banner.winfo_ismapped())
+        w.essai.set(True)
+        w.refresh_essai()
+        w.tabs.select(0)
+        w.root.update()
+        self.assertTrue(w.essai_banner.winfo_manager())
+
+    def test_trier_sans_dossier_des_majeurs_renvoie_aux_reglages(self):
+        w = self.open('{"adresse_gmail": "maman@gmail.com", "libelle_gmail": "Factures", '
+                      '"dossier_destination": "C:/Archives"}')
+        w.tabs.select(0)
+        w.start_sort()
+        self.assertEqual(w.tabs.index("current"), 1)
+        self.assertIn("dossier des majeurs", w.status.cget("text"))
+
     def test_telecharger_sans_reglages_renvoie_aux_reglages(self):
         w = self.open()
         w.tabs.select(0)
-        w.start_download(essai=False)
+        w.start_download()
         self.assertEqual(w.tabs.index("current"), 1)
 
 

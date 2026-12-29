@@ -1,4 +1,8 @@
-"""Nom des fichiers enregistrés : par exemple 2026-12-15_Plomberie-Martin_Facture-n4521_scan-0012.pdf"""
+"""Nom des fichiers enregistrés : par exemple 2026-12-15_Plomberie-Martin_Facture-n4521_scan-0012.pdf
+
+Les parties sont séparées par « _ » et toujours présentes (une partie vide est remplacée par
+« sans-objet », etc.) : le tri retrouve ainsi chaque partie d'après sa place dans le nom.
+"""
 
 from __future__ import annotations
 
@@ -13,8 +17,15 @@ from .mails import decode_subject, mail_date, sender_name
 NAME_PARTS = {"date": "Date", "expediteur": "Expéditeur", "objet": "Objet", "original": "Nom d'origine"}
 DEFAULT_ORDER = list(NAME_PARTS)
 
-# Garde-fou : Windows limite le chemin complet à 260 caractères, et les dossiers OneDrive sont déjà longs
-MAX_NAME_LENGTH = 120
+# Partie vide (mail sans objet, nom illisible…) : remplacée pour garder la place de chaque partie
+PLACEHOLDERS = {"date": "sans-date", "expediteur": "sans-expediteur", "objet": "sans-objet", "original": "sans-nom"}
+
+# Garde-fou par partie : Windows limite le chemin complet à 260 caractères, et les dossiers OneDrive
+# sont déjà longs. Couper chaque partie, plutôt que le nom entier, garde toutes les parties.
+MAX_PART_LENGTH = 40
+
+# Parties où le tri peut chercher le nom d'un majeur (la date n'en contient jamais)
+SEARCHABLE_PARTS = ["expediteur", "objet", "original"]
 
 EXAMPLE = {"date": "2026-12-15", "expediteur": "Plomberie-Martin", "objet": "Facture-n4521", "original": "scan-0012"}
 
@@ -34,7 +45,7 @@ def clean_subject(subject: str) -> str:
 
 
 def clean_order(order) -> list[str]:
-    """Ordre des parties lu dans config.json : parties connues, sans doublon, au moins une."""
+    """Ordre des parties lu dans gmauty_config.json : parties connues, sans doublon, au moins une."""
     result = []
     for part in order if isinstance(order, list) else []:
         if part in NAME_PARTS and part not in result:
@@ -43,9 +54,9 @@ def clean_order(order) -> list[str]:
 
 
 def join_parts(order: list[str], values: dict, ext: str) -> str:
-    """Assemble les parties dans l'ordre choisi ; une partie vide disparaît avec son séparateur."""
-    name = "_".join(values[p] for p in order if values.get(p)) or "piece-jointe"
-    name = name[:MAX_NAME_LENGTH].rstrip("_-")
+    """Assemble les parties dans l'ordre choisi, chacune présente et de longueur limitée."""
+    parts = [values.get(p, "")[:MAX_PART_LENGTH].strip("-") or PLACEHOLDERS[p] for p in order]
+    name = "_".join(parts)
     return f"{name}.{ext.lower()}" if ext else name
 
 
@@ -55,7 +66,7 @@ def build_name(order: list[str], msg: EmailMessage, original: str) -> str:
         stem, ext = original, ""
     date = mail_date(msg)
     values = {
-        "date": date.strftime("%Y-%m-%d") if date else "sans-date",
+        "date": date.strftime("%Y-%m-%d") if date else "",
         "expediteur": slug(sender_name(msg), max_words=3),
         "objet": slug(clean_subject(decode_subject(msg)), max_words=8),
         "original": slug(stem),

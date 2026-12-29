@@ -2,6 +2,7 @@
 config.json
 mails_deja_traites.txt
 journal_pieces_jointes.csv
+gmauty_*
 
 # Construction
 build/
