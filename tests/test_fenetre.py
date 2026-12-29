@@ -70,20 +70,20 @@ class Fenetre(unittest.TestCase):
         self.assertEqual({p: v.get() for p, v in w.sort_parts.items()},
                          {"expediteur": False, "objet": True, "original": False})
 
-    def test_toute_la_boite_grise_le_libelle(self):
-        w = self.open('{"adresse_gmail": "maman@gmail.com", "libelle_gmail": "0-Auto", '
-                      '"dossier_destination": "C:/Archives", "toute_la_boite": true}')
-        self.assertTrue(w.whole_inbox.get())
-        self.assertEqual(str(w.label_box.cget("state")), "disabled")
-        w.whole_inbox.set(False)
-        w.refresh_label_box()
-        self.assertEqual(str(w.label_box.cget("state")), "normal")
+    def test_boite_de_reception_affichee_en_francais(self):
+        w = self.open('{"adresse_gmail": "maman@gmail.com", "libelle_gmail": "INBOX", '
+                      '"dossier_destination": "C:/Archives"}')
+        self.assertEqual(w.label.get(), "Boîte de réception")
 
-    def test_conseil_mode_essai_pour_toute_la_boite(self):
+    def test_conseil_mode_essai_pour_la_boite_de_reception(self):
         w = self.open()
-        w.whole_inbox.set(True)
-        w.on_whole_inbox()
+        w.label.set("Boîte de réception")
+        w.on_label_chosen()
         self.assertIn("Mode essai", w.status.cget("text"))
+        w.set_status("", "black")
+        w.label.set("Factures")
+        w.on_label_chosen()
+        self.assertEqual(w.status.cget("text"), "")
 
     def test_liste_des_libelles_remplie(self):
         w = self.open()

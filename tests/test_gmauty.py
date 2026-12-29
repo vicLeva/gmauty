@@ -173,8 +173,7 @@ class Reglages(unittest.TestCase):
         self.assertEqual(reglages.read_config_file(path),
                          {"adresse_gmail": "a@gmail.com", "libelle_gmail": "0-Auto", "dossier_destination": "C:/x",
                           "dossier_majeurs": "D:\\Majeurs", "ordre_nom": ["objet", "date"],
-                          "ignorer_images_integrees": False, "tri_parties": ["objet", "original"],
-                          "toute_la_boite": False})
+                          "ignorer_images_integrees": False, "tri_parties": ["objet", "original"]})
         self.assertEqual(reglages.load_config(path)["ordre_nom"], ["objet", "date"])
 
     def test_guillemets_copier_chemin(self):

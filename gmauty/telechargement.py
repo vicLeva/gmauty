@@ -17,7 +17,7 @@ from pathlib import Path
 from . import gmail
 from .mails import attachments, decode_subject, mail_date, sender_name
 from .nommage import build_name, unique_path
-from .reglages import ConfigError, connect, load_config, mailbox, mailbox_name
+from .reglages import ConfigError, connect, load_config, mailbox_name
 from .traces import logger
 
 DONE_NAME = "gmauty_mails_traites.txt"
@@ -48,7 +48,7 @@ def write_journal(path: Path, rows: list[dict]) -> None:
 
 
 def process(config: dict, imap: imaplib.IMAP4_SSL, program_dir: Path, essai: bool, log=print) -> None:
-    label, name = mailbox(config), mailbox_name(config)
+    label, name = config["libelle_gmail"], mailbox_name(config)
     out_dir = Path(config["dossier_destination"]).expanduser()
     done_path = out_dir / DONE_NAME
     if not essai:

@@ -109,11 +109,10 @@ class App:
         row(1, "Mot de passe d'application", ttk.Entry(tab, textvariable=self.password, show="•"), link)
         self.password_hint = ttk.Label(tab, foreground=GREY)
         self.password_hint.grid(row=3, column=1, columnspan=2, sticky="w")
+        # Liste remplie avec les libellés Gmail une fois les réglages faits (voir load_labels)
         self.label_box = ttk.Combobox(tab, textvariable=self.label)
+        self.label_box.bind("<<ComboboxSelected>>", lambda e: self.on_label_chosen())
         row(4, "Libellé Gmail", self.label_box)
-        self.whole_inbox = tk.BooleanVar(value=False)
-        ttk.Checkbutton(tab, text="Toute la boîte de réception", variable=self.whole_inbox,
-                        command=self.on_whole_inbox).grid(row=4, column=2, sticky="w", padx=(8, 0), pady=(10, 0))
         row(5, "Dossier d'arrivée", ttk.Entry(tab, textvariable=self.dest))
         ttk.Button(tab, text="Parcourir…", command=lambda: self.browse(self.dest, "Dossier d'arrivée")
                    ).grid(row=5, column=2, sticky="w", padx=(8, 0), pady=(10, 0))
@@ -165,7 +164,7 @@ class App:
             except reglages.ConfigError as exc:
                 self.set_status(str(exc), RED)
         self.address.set(raw.get("adresse_gmail", ""))
-        self.label.set(raw.get("libelle_gmail", reglages.DEFAULT_LABEL))
+        self.label.set(reglages.label_for_field(raw.get("libelle_gmail", reglages.DEFAULT_LABEL)))
         self.dest.set(raw.get("dossier_destination", str(reglages.default_destination())))
         config = reglages.with_defaults(raw)
         for i, var in enumerate(self.order):
@@ -173,8 +172,6 @@ class App:
             var.set(NAME_PARTS[parts[i]] if i < len(parts) else NO_PART)
         self.skip_images.set(config["ignorer_images_integrees"])
         self.persons_dir.set(config["dossier_majeurs"])
-        self.whole_inbox.set(config["toute_la_boite"])
-        self.refresh_label_box()
         for part, var in self.sort_parts.items():
             var.set(part in config["tri_parties"])
         self.refresh_example()
@@ -195,14 +192,13 @@ class App:
         self.password_hint.config(text="Un mot de passe est enregistré : laisser vide pour le garder."
                                   if has_password else "")
         if self.configured():
-            box = "boîte de réception" if self.whole_inbox.get() else f"libellé « {self.label.get()} »"
-            self.summary.config(text=f"{self.address.get()}  ·  {box}  ·  {self.dest.get()}")
+            config = {"libelle_gmail": reglages.label_from_field(self.label.get())}
+            self.summary.config(text=f"{self.address.get()}  ·  {reglages.mailbox_name(config)}  ·  {self.dest.get()}")
         else:
             self.summary.config(text="Réglages à faire dans l'onglet Réglages.")
 
-    def on_whole_inbox(self):
-        self.refresh_label_box()
-        if self.whole_inbox.get():
+    def on_label_chosen(self):
+        if reglages.label_from_field(self.label.get()) == reglages.INBOX:
             self.set_status("Conseil : pour le premier téléchargement, cocher « Mode essai » dans l'onglet"
                             " Pièces jointes. La boîte de réception peut contenir beaucoup de pièces jointes.", BLUE)
 
@@ -213,10 +209,6 @@ class App:
             if labels:
                 self.events.put(("labels", labels))
         threading.Thread(target=work, daemon=True).start()
-
-    def refresh_label_box(self):
-        """Libellé grisé quand toute la boîte de réception est traitée."""
-        self.label_box.config(state="disabled" if self.whole_inbox.get() else "normal")
 
     def chosen_order(self) -> list[str]:
         keys = {label: key for key, label in NAME_PARTS.items()}
@@ -239,7 +231,7 @@ class App:
             return
         values = (self.address.get(), self.password.get(), self.label.get(), self.dest.get(),
                   order, self.skip_images.get(), self.persons_dir.get(),
-                  [part for part, var in self.sort_parts.items() if var.get()], self.whole_inbox.get())
+                  [part for part, var in self.sort_parts.items() if var.get()])
         self.set_status("Vérification auprès de Gmail…", GREY)
 
         def done(config, error):
