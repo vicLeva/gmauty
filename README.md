@@ -65,9 +65,6 @@ Files land in the chosen folder, with a `journal_pieces_jointes.csv` log listing
 > **Several computers?** Install Gmauty on each one and pick the same OneDrive folder: the list of
 > processed messages is kept in that folder, so a message handled on one computer is skipped on the others.
 
-> **First real run:** every message already in the label is processed. Remove the label first from
-> messages whose attachments you already filed by hand, to avoid duplicates.
-
 | File in the folder                 | What it does                                   |
 |------------------------------------|------------------------------------------------|
 | `Gmauty.exe`                       | files the attachments of new messages          |
@@ -189,9 +186,6 @@ Les fichiers arrivent dans le dossier choisi, avec un `journal_pieces_jointes.cs
 
 > **Plusieurs ordinateurs ?** Installer Gmauty sur chacun et choisir le même dossier OneDrive : la liste des
 > mails traités est gardée dans ce dossier, donc un mail traité sur un ordinateur est ignoré sur les autres.
-
-> **Premier vrai lancement :** tous les mails déjà dans le libellé sont traités. Retirer d'abord le libellé
-> des mails dont les pièces jointes ont déjà été classées à la main, pour éviter les doublons.
 
 | Fichier du dossier                 | Rôle                                              |
 |------------------------------------|---------------------------------------------------|
