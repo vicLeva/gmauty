@@ -22,6 +22,7 @@ from .traces import logger
 
 DONE_NAME = "gmauty_mails_traites.txt"
 JOURNAL_NAME = "gmauty_journal_telechargements.csv"
+ESSAI_MAX = 100  # en mode essai, seuls les mails les plus récents sont regardés
 JOURNAL_FIELDS = ["traite_le", "date_mail", "expediteur", "objet", "nom_origine", "nouveau_nom", "chemin"]
 
 
@@ -66,8 +67,12 @@ def process(config: dict, imap: imaplib.IMAP4_SSL, program_dir: Path, essai: boo
     logger.info("%s : %d mail(s) avec pièce jointe, %d nouveau(x)%s", label, len(all_uids), len(todo),
                 " (essai)" if essai else "")
 
-    rows, n_mails, n_files = [], 0, 0
-    for uid, ident in todo:
+    if essai and len(todo) > ESSAI_MAX:
+        log(f"Mode essai : seuls les {ESSAI_MAX} plus récents sont regardés.")
+    shown = todo[-ESSAI_MAX:] if essai else todo
+    journal = out_dir / JOURNAL_NAME
+    n_mails, n_files = 0, 0
+    for uid, ident in shown:
         raw = gmail.fetch_message(imap, uid)
         if raw is None:
             log(f"  ! mail {uid.decode()} illisible, ignoré")
@@ -80,7 +85,7 @@ def process(config: dict, imap: imaplib.IMAP4_SSL, program_dir: Path, essai: boo
         for name in skipped:
             log(f"  {name} : ignoré (logo ou image affichée dans le texte du mail)")
 
-        saved_ok = True
+        saved_ok, rows = True, []
         for original, content in files:
             target = unique_path(out_dir, build_name(config["ordre_nom"], msg, original))
             log(f"  {original}  ->  {target.name}")
@@ -102,24 +107,26 @@ def process(config: dict, imap: imaplib.IMAP4_SSL, program_dir: Path, essai: boo
                 "nouveau_nom": target.name,
                 "chemin": str(target),
             })
+        if rows and not essai:  # journal écrit mail par mail : rien n'est perdu si le téléchargement s'arrête
+            try:
+                write_journal(journal, rows)
+            except OSError:  # journal ouvert dans Excel ou verrouillé par OneDrive
+                if journal.parent != program_dir:
+                    log("Le journal habituel est ouvert ou verrouillé : écrit à côté du programme.")
+                    logger.warning("journal verrouillé, écrit dans %s", program_dir)
+                journal = program_dir / JOURNAL_NAME
+                write_journal(journal, rows)
         if saved_ok and not essai:
             mark_done(done_path, ident)
         if files:
             n_mails += 1
 
-    if rows and not essai:
-        journal = out_dir / JOURNAL_NAME
-        try:
-            write_journal(journal, rows)
-        except OSError:  # journal ouvert dans Excel ou verrouillé par OneDrive
-            write_journal(program_dir / JOURNAL_NAME, rows)
-            log("Le journal habituel était ouvert ou verrouillé : écrit à côté du programme.")
-            logger.warning("journal verrouillé, écrit dans %s", program_dir)
-
     logger.info("%d pièce(s) jointe(s) de %d mail(s)%s", n_files, n_mails, " (essai)" if essai else " enregistrées")
     if essai:
         log(f"\nEssai terminé : {n_files} pièce(s) jointe(s) de {n_mails} mail(s) seraient enregistrées."
             "\nRien n'a été téléchargé.")
+        if len(todo) > len(shown):
+            log(f"{len(todo) - len(shown)} autre(s) mail(s) plus ancien(s) seraient aussi traités.")
     else:
         log(f"\nTerminé : {n_files} pièce(s) jointe(s) de {n_mails} mail(s) enregistrées dans {out_dir}")
 

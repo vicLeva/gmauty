@@ -59,7 +59,7 @@ Right-click **Gmauty.exe** > **Show more options** > **Send to** > **Desktop (cr
 Files that can't be sorted (no name found, or several) stay in the arrival folder and are listed.
 Add the person's name at the end of the file name, after a `_` (`..._scan-0012_DUPONT.pdf`), and sort again.
 
-> **Tip:** tick **Mode essai** (trial mode) to see what would be done, without downloading or moving anything.
+> **Tip:** tick **Mode essai** (trial mode) to see what would be done, without downloading or moving anything (for downloads, it looks at the 100 most recent new mails).
 
 > **Several computers?** Install Gmauty on each one and choose the same OneDrive folders:
 > a message downloaded on one computer is not downloaded again on the others.
@@ -205,7 +205,7 @@ Les fichiers qui n'ont pas pu être triés (aucun nom trouvé, ou plusieurs) res
 et sont listés. Ajouter le nom du majeur à la fin du nom du fichier, après un `_` (`..._scan-0012_DUPONT.pdf`),
 puis relancer le tri.
 
-> **Astuce :** cocher **Mode essai** pour voir ce qui serait fait, sans rien télécharger ni déplacer.
+> **Astuce :** cocher **Mode essai** pour voir ce qui serait fait, sans rien télécharger ni déplacer (pour le téléchargement, il regarde les 100 nouveaux mails les plus récents).
 
 > **Plusieurs ordinateurs ?** Installer Gmauty sur chacun et choisir les mêmes dossiers OneDrive :
 > un mail téléchargé sur un ordinateur n'est pas retéléchargé sur les autres.

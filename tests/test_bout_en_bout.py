@@ -198,6 +198,32 @@ class BoutEnBout(unittest.TestCase):
         self.assertIn("Rien n'a été téléchargé", out)
         self.assertEqual(self.files(), [])
 
+    def test_essai_limite_aux_mails_recents(self):
+        self.save()
+        with mock.patch.object(telechargement, "ESSAI_MAX", 2):
+            out = self.download(essai=True)
+        self.assertIn("seuls les 2 plus récents sont regardés", out)
+        self.assertNotIn("Facture", out)  # le plus ancien n'est pas regardé
+        self.assertIn("Devis cuisine", out)
+        self.assertIn("1 autre(s) mail(s) plus ancien(s) seraient aussi traités", out)
+        fetched = [c[1] for c in FakeGmail.instances[-1].commands if c[0] == "FETCH" and c[2] == "(BODY.PEEK[])"]
+        self.assertEqual(fetched, [b"2", b"3"])
+
+    def test_coupure_en_cours_journal_garde(self):
+        """Connexion perdue au 3e mail : les 2 premiers sont dans le journal et ne seront pas repris."""
+        self.save()
+        real_fetch = gmail.fetch_message
+        def fetch(imap, uid):
+            if uid == b"3":
+                raise OSError("connexion perdue")
+            return real_fetch(imap, uid)
+        with mock.patch.object(gmail, "fetch_message", fetch):
+            with self.assertRaises(OSError):
+                self.download()
+        journal = (self.out / telechargement.JOURNAL_NAME).read_text(encoding="utf-8-sig")
+        self.assertIn("scan-0012.pdf", journal)
+        self.assertIn("dont 1 nouveau(x)", self.download())
+
     def test_classement_puis_relance(self):
         self.save()
         out = self.download()
