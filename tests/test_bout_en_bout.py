@@ -164,6 +164,14 @@ class BoutEnBout(unittest.TestCase):
         self.save(password="")  # champ laissé vide : on garde celui enregistré
         self.assertEqual(self.keyring.store[(reglages.KEYRING_SERVICE, "maman@gmail.com")], GOOD_PASSWORD)
 
+    def test_reponse_de_gmail_affichee(self):
+        with self.assertRaisesRegex(reglages.ConfigError, r"Réponse de Gmail : \[AUTHENTICATIONFAILED\]"):
+            self.save(password="mauvais")
+
+    def test_espaces_invisibles_retires(self):
+        self.save(password="abcd\u00a0abcd abcd\tabcd")  # espaces insécables du copier-coller
+        self.assertEqual(self.keyring.store[(reglages.KEYRING_SERVICE, "maman@gmail.com")], GOOD_PASSWORD)
+
     def test_premier_mot_de_passe_obligatoire(self):
         with self.assertRaisesRegex(reglages.ConfigError, "mot de passe d'application"):
             self.save(password="")

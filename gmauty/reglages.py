@@ -155,11 +155,11 @@ def connect(config: dict) -> imaplib.IMAP4_SSL:
     password = stored_password(config["adresse_gmail"])
     if not password:
         raise ConfigError("Aucun mot de passe enregistré : le saisir dans l'onglet Réglages.")
-    imap = gmail.try_login(config["adresse_gmail"], password)
-    if imap is None:
+    try:
+        return gmail.try_login(config["adresse_gmail"], password)
+    except gmail.LoginRefused as exc:
         raise ConfigError("Gmail refuse le mot de passe enregistré (supprimé ou modifié ?)."
-                          " En saisir un nouveau dans l'onglet Réglages.")
-    return imap
+                          f" En saisir un nouveau dans l'onglet Réglages.\nRéponse de Gmail : {exc}")
 
 
 # ---------------------------------------------------------------- bouton « Enregistrer »
@@ -171,7 +171,8 @@ def check_settings(config_path: Path, address: str, password: str, label: str, d
     Mot de passe vide : on garde celui déjà enregistré pour cette adresse."""
     persons_dir = normalize_path(persons_dir)
     address, label, dest = address.strip(), label.strip(), normalize_path(dest)
-    password = password.replace(" ", "").strip() or stored_password(address) or ""
+    # Sans aucun espace, même invisible (le copier-coller depuis la page de Google peut en laisser)
+    password = "".join(password.split()) or stored_password(address) or ""
     if "@" not in address:
         raise ConfigError("L'adresse Gmail n'est pas une adresse mail.")
     if not password:
@@ -184,10 +185,11 @@ def check_settings(config_path: Path, address: str, password: str, label: str, d
     if persons_dir and not Path(persons_dir).expanduser().is_dir():
         raise ConfigError(f"Le dossier des majeurs « {persons_dir} » est introuvable.")
 
-    imap = gmail.try_login(address, password)
-    if imap is None:
+    try:
+        imap = gmail.try_login(address, password)
+    except gmail.LoginRefused as exc:
         raise ConfigError("Mot de passe refusé par Gmail. Il faut le mot de passe d'application"
-                          " (16 lettres), pas le mot de passe Gmail habituel.")
+                          f" (16 lettres), pas le mot de passe Gmail habituel.\nRéponse de Gmail : {exc}")
     try:
         if not gmail.open_label(imap, label):
             raise LabelError(label, gmail.user_labels(imap))

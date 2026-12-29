@@ -15,7 +15,11 @@ SERVER = "imap.gmail.com"
 APP_PASSWORD_URL = "https://myaccount.google.com/apppasswords"
 
 
-def try_login(address: str, password: str) -> imaplib.IMAP4_SSL | None:
+class LoginRefused(Exception):
+    """Gmail refuse la connexion ; le message est la réponse de Gmail (sans le mot de passe)."""
+
+
+def try_login(address: str, password: str) -> imaplib.IMAP4_SSL:
     """Nouvelle connexion à chaque essai : Gmail peut couper après un mot de passe refusé."""
     try:
         # délai : sans lui, une connexion Wi-Fi coupée en plein travail bloquerait la fenêtre
@@ -25,12 +29,15 @@ def try_login(address: str, password: str) -> imaplib.IMAP4_SSL | None:
     try:
         imap.login(address, password)
         return imap
-    except imaplib.IMAP4.error:
+    except imaplib.IMAP4.error as exc:
         try:
             imap.shutdown()
         except Exception:
             pass
-        return None
+        reason = exc.args[0] if exc.args else exc
+        if isinstance(reason, bytes):
+            reason = reason.decode(errors="replace")
+        raise LoginRefused(str(reason)) from exc
 
 
 def logout(imap: imaplib.IMAP4_SSL) -> None:
