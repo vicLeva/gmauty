@@ -165,7 +165,7 @@ class BoutEnBout(unittest.TestCase):
         # premier lancement = essai : rien de téléchargé, rien de mémorisé comme traité
         self.assertIn("Relancer le programme", out)
         self.assertEqual(self.files(), [])
-        self.assertFalse((self.dir / "mails_deja_traites.txt").exists())
+        self.assertFalse((self.out / gmauty.DONE_NAME).exists())
 
     def test_classement_puis_relance(self):
         self.first_launch()
@@ -177,14 +177,16 @@ class BoutEnBout(unittest.TestCase):
             "2026-12-15_Plomberie-Martin_Devis-cuisine_plan.jpg",
             "2026-12-15_Plomberie-Martin_Facture-n4521_scan-0012.pdf",
             "journal_pieces_jointes.csv",
+            "mails_deja_traites.txt",  # à côté du journal, donc partagé par OneDrive
         ])
+        self.assertEqual(len(gmauty.read_ids(self.out / gmauty.DONE_NAME)), 3)  # logo seul compris
         self.assertEqual((self.out / "2026-12-15_Plomberie-Martin_Facture-n4521_scan-0012.pdf").read_bytes(), b"%PDF-1")
         journal = (self.out / "journal_pieces_jointes.csv").read_text(encoding="utf-8-sig")
         self.assertEqual(len(journal.strip().splitlines()), 4)  # en-tête + 3 fichiers
 
         code, out = self.run_program()
         self.assertIn("dont 0 nouveau(x)", out)
-        self.assertEqual(len(self.files()), 4)  # aucun doublon
+        self.assertEqual(len(self.files()), 5)  # aucun doublon
 
     def test_gmail_jamais_modifie(self):
         self.first_launch()
@@ -219,6 +221,36 @@ class BoutEnBout(unittest.TestCase):
         self.assertIn("1/3  Adresse Gmail [maman@gmail.com]", out)  # valeurs actuelles proposées
         self.assertIn(f"3/3  Dossier où enregistrer les pièces jointes [{self.out}]", out)
         self.assertEqual(gmauty.read_config_file(self.config_path)["libelle_gmail"], "0-Auto")
+
+    def second_pc(self):
+        """Autre PC : son propre dossier programme, même dossier de destination (OneDrive)."""
+        other = Path(tempfile.mkdtemp())
+        gmauty.save_config(other / "config.json", dict(
+            gmauty.ADVANCED_DEFAULTS, adresse_gmail="maman@gmail.com", libelle_gmail="0-Auto",
+            dossier_destination=str(self.out)))
+        return other / "config.json"
+
+    def test_plusieurs_pc(self):
+        self.first_launch()
+        self.run_program()  # PC du bureau : classe les 3 mails
+        code, out = self.run_program(config=str(self.second_pc()))  # portable
+        self.assertEqual(code, 0)
+        self.assertIn("dont 0 nouveau(x)", out)
+        self.assertEqual(len(self.files()), 5)  # aucun doublon
+
+    def test_reprise_liste_v1_2(self):
+        """Jusqu'à la v1.2, la liste était à côté du programme : elle est reprise, rien n'est retéléchargé."""
+        self.first_launch()
+        old_list = self.dir / gmauty.DONE_NAME
+        old_list.write_text("gm:1001\ngm:1002\ngm:1003\n", encoding="utf-8")
+        code, out = self.run_program(essai=True)
+        self.assertIn("dont 0 nouveau(x)", out)
+        self.assertTrue(old_list.exists())  # l'essai ne déplace rien
+        code, out = self.run_program()
+        self.assertIn("dont 0 nouveau(x)", out)
+        self.assertFalse(old_list.exists())
+        self.assertEqual(gmauty.read_ids(self.out / gmauty.DONE_NAME), {"gm:1001", "gm:1002", "gm:1003"})
+        self.assertEqual(self.files(), ["mails_deja_traites.txt"])
 
     def test_reglages_abimes(self):
         self.config_path.write_text('{"adresse_gmail": "maman@gmail.com"', encoding="utf-8")

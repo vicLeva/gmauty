@@ -6,8 +6,9 @@ Pour chaque mail d'un libellé Gmail (par exemple « 0-Auto ») qui a une pièce
   3. note tout dans journal_pieces_jointes.csv (dans le dossier de destination).
 
 Gmail n'est jamais modifié : les mails restent dans leur libellé, non lus s'ils
-l'étaient. Les mails déjà traités sont notés dans mails_deja_traites.txt (à côté
-du programme) et ignorés aux lancements suivants.
+l'étaient. Les mails déjà traités sont notés dans mails_deja_traites.txt, à côté
+du journal, et ignorés aux lancements suivants. Si plusieurs PC enregistrent dans
+le même dossier OneDrive, ils partagent donc cette liste.
 
 Au premier lancement, le programme demande l'adresse Gmail, le libellé et le
 dossier de destination, puis les enregistre dans config.json (à côté du programme).
@@ -34,6 +35,7 @@ import json
 import re
 import sys
 import unicodedata
+import urllib.request
 from datetime import datetime
 from email.message import EmailMessage
 from html import unescape
@@ -46,6 +48,11 @@ except ImportError:  # sans keyring, le mot de passe est redemandé à chaque la
 
 KEYRING_SERVICE = "gmauty"
 APP_PASSWORD_URL = "https://myaccount.google.com/apppasswords"
+
+# Remplacé par le tag (ex. "v1.3.0") lors de la construction de l'exe par GitHub Actions
+VERSION = "dev"
+RELEASES_API = "https://api.github.com/repos/vicLeva/gmauty/releases/latest"
+RELEASES_PAGE = "https://github.com/vicLeva/gmauty/releases/latest"
 
 # Les trois réglages demandés au premier lancement
 MAIN_KEYS = {
@@ -474,10 +481,17 @@ def mail_id(imap: imaplib.IMAP4_SSL, uid: bytes, is_gmail: bool) -> str:
     return "uid:" + uid.decode()
 
 
-def load_done(path: Path) -> set[str]:
-    if not path.exists():
+DONE_NAME = "mails_deja_traites.txt"
+
+
+def read_ids(path: Path) -> set[str]:
+    """Mails déjà traités. La liste est dans le dossier de destination, à côté du journal :
+    tous les PC qui enregistrent dans le même dossier OneDrive la partagent."""
+    try:
+        text = path.read_text(encoding="utf-8", errors="replace")
+    except OSError:  # pas encore de liste
         return set()
-    return {line.strip() for line in path.read_text(encoding="utf-8").splitlines() if line.strip()}
+    return {line.strip() for line in text.splitlines() if line.strip()}
 
 
 def mark_done(path: Path, ident: str) -> None:
@@ -509,9 +523,10 @@ def write_log(path: Path, rows: list[dict]) -> None:
         writer.writerows(rows)
 
 
-def process(config: dict, imap: imaplib.IMAP4_SSL, done_path: Path, essai: bool) -> None:
+def process(config: dict, imap: imaplib.IMAP4_SSL, program_dir: Path, essai: bool) -> None:
     label = config["libelle_gmail"]
     out_dir = Path(config["dossier_destination"]).expanduser()
+    done_path = out_dir / DONE_NAME  # à côté du journal : commun à tous les PC (OneDrive)
     is_gmail = "gmail" in config["serveur_imap"]
     if not essai:
         out_dir.mkdir(parents=True, exist_ok=True)
@@ -521,7 +536,12 @@ def process(config: dict, imap: imaplib.IMAP4_SSL, done_path: Path, essai: bool)
         raise ConfigError(f"Le libellé « {label} » est introuvable dans Gmail.")
 
     all_uids = search_with_attachments(imap, is_gmail)
-    done = load_done(done_path)
+    # Jusqu'à la v1.2, la liste était à côté du programme : on la reprend une fois, puis on la supprime
+    old_list = program_dir / DONE_NAME
+    done = read_ids(done_path) | read_ids(old_list)
+    if not essai and old_list.exists() and old_list.resolve() != done_path.resolve():
+        done_path.write_text("".join(i + "\n" for i in sorted(done)), encoding="utf-8")
+        old_list.unlink()
     ids = mail_ids(imap, all_uids, is_gmail)
     todo = [(uid, ids[uid]) for uid in all_uids if ids[uid] not in done]
     print(f"{len(all_uids)} mail(s) avec pièce jointe dans « {label} », dont {len(todo)} nouveau(x).")
@@ -571,7 +591,7 @@ def process(config: dict, imap: imaplib.IMAP4_SSL, done_path: Path, essai: bool)
         try:
             write_log(log_path, rows)
         except OSError:  # journal ouvert dans Excel ou verrouillé par OneDrive
-            log_path = done_path.parent / "journal_pieces_jointes.csv"
+            log_path = program_dir / "journal_pieces_jointes.csv"
             write_log(log_path, rows)
             print("Le journal habituel était ouvert ou verrouillé : écrit à côté du programme.")
 
@@ -582,9 +602,30 @@ def process(config: dict, imap: imaplib.IMAP4_SSL, done_path: Path, essai: bool)
         print(f"\nTerminé : {n_files} pièce(s) jointe(s) de {n_mails} mail(s) enregistrées dans {out_dir}")
 
 
+def version_numbers(tag: str) -> tuple[int, ...]:
+    return tuple(int(n) for n in re.findall(r"\d+", tag))
+
+
+def check_update() -> None:
+    """Signale une nouvelle version publiée sur GitHub ; silencieux si hors ligne."""
+    if VERSION == "dev":  # lancé depuis les sources
+        return
+    try:
+        request = urllib.request.Request(RELEASES_API, headers={"User-Agent": "gmauty"})
+        with urllib.request.urlopen(request, timeout=3) as response:
+            latest = json.load(response)["tag_name"]
+    except Exception:
+        return
+    if version_numbers(latest) > version_numbers(VERSION):
+        print(f"*** Nouvelle version disponible ({latest}) : {RELEASES_PAGE}")
+        print("    Télécharger Gmauty.zip et l'extraire dans ce dossier (les réglages sont gardés).\n")
+
+
 def run(args: argparse.Namespace) -> int:
+    print(f"Gmauty {VERSION}")
+    check_update()
+
     config_path = Path(args.config) if args.config else app_dir() / "config.json"
-    done_path = config_path.parent / "mails_deja_traites.txt"
 
     first_setup = args.configurer
     config: dict = {}
@@ -616,7 +657,7 @@ def run(args: argparse.Namespace) -> int:
         essai = args.essai
 
     try:
-        process(config, imap, done_path, essai)
+        process(config, imap, config_path.parent, essai)
     finally:
         try:
             imap.logout()
@@ -640,6 +681,7 @@ def main() -> None:
     parser.add_argument("--essai", action="store_true", help="montrer ce qui serait fait, sans rien télécharger")
     parser.add_argument("--configurer", action="store_true", help="reposer les questions de configuration")
     parser.add_argument("--config", help="chemin d'un autre fichier config.json")
+    parser.add_argument("--version", action="version", version=f"Gmauty {VERSION}")
     args = parser.parse_args()
     try:
         code = run(args)
