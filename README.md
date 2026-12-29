@@ -222,3 +222,7 @@ version (GitHub n'apprend rien de vos mails).
 Le mot de passe d'application est gardé dans le gestionnaire d'identifiants de Windows,
 les réglages dans `config.json` à côté du programme. Pour couper l'accès :
 supprimer le mot de passe d'application sur <https://myaccount.google.com/apppasswords>.
+
+---
+
+MIT License / Licence MIT : [LICENSE](LICENSE). Provided "as is", without warranty / Fourni « tel quel », sans garantie.
