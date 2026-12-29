@@ -108,12 +108,14 @@ next to the program. To revoke access: delete the app password at <https://myacc
 <summary>For developers</summary>
 
 ```
-pip install -r requirements.txt pyinstaller
+pip install -r requirements.txt
 python app.py                                     # run from source
 python -m unittest discover -s tests -v           # offline tests
+powershell -ExecutionPolicy Bypass -File build.ps1   # tests + dist\Gmauty.exe + Gmauty.zip
 ```
 
-Release a version: `git tag v1.2.0 && git push origin v1.2.0`. GitHub Actions builds the exe
+`build.ps1` is also what GitHub Actions runs, with the exact versions of `requirements-build.txt`.
+Release a version: `git tag v1.4.0 && git push origin v1.4.0`. GitHub Actions builds the exe
 and attaches `Gmauty.zip` to the release.
 
 Code, in `gmauty/`:

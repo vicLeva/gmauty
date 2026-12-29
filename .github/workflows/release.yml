@@ -22,26 +22,9 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Dépendances
-        run: python -m pip install -r requirements.txt pyinstaller
-
-      - name: Tests
-        run: python -m unittest discover -s tests -v
-
-      - name: Numéro de version (tag)
-        if: startsWith(github.ref, 'refs/tags/v')
-        shell: bash
-        run: |
-          sed -i "s/^VERSION = \"dev\"/VERSION = \"${GITHUB_REF_NAME}\"/" gmauty/__init__.py
-          grep -n '^VERSION = ' gmauty/__init__.py
-
-      - name: Construire l'exe
-        run: python -m PyInstaller --onefile --windowed --icon assets/gmauty.ico --add-data "assets/gmauty.ico;assets" --name Gmauty app.py
-
-      - name: Préparer le zip
+      - name: Tests et construction de l'exe
         shell: pwsh
-        run: |
-          Compress-Archive -Path dist/Gmauty.exe -DestinationPath Gmauty.zip
+        run: ./build.ps1 -Version "${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || '' }}"
 
       - uses: actions/upload-artifact@v4
         with:
