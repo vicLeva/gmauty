@@ -24,8 +24,8 @@ SORT_JOURNAL_FIELDS = ["trie_le", "fichier", "majeur", "chemin"]
 # Fichiers du dossier d'arrivée qui ne sont jamais triés (en plus de ceux de Gmauty : « gmauty… »)
 NEVER_SORTED = {"desktop.ini", "thumbs.db"}
 
-# Un seul mot en majuscules, accents, tiret et apostrophe permis : DUPONT, MARTIN-DUPONT, D'ARC
-PERSON_FOLDER = re.compile(r"[^\W\d_]+(?:[-'][^\W\d_]+)*")
+# Lettres majuscules (accents permis) et tirets entre les lettres : DUPONT, MARTIN-DUPONT, BÉNARD
+PERSON_FOLDER = re.compile(r"[^\W\d_]+(?:-[^\W\d_]+)*")
 GMAUTY_DATE = re.compile(r"\d{4}-\d{2}-\d{2}|sans-date")
 
 

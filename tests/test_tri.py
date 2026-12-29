@@ -20,11 +20,11 @@ class Majeurs(unittest.TestCase):
     def test_dossiers_en_majuscules(self):
         master = Path(tempfile.mkdtemp())
         for name in ["DUPONT", "MARTIN-DUPONT", "BÉNARD", "D'ARC", "Archives", "DUPONT JEAN",
-                     "2024", "ARRIVEE"]:
+                     "2024", "DUPONT_J", "-DUPONT", "MARTIN--DUPONT", "ARRIVEE"]:
             (master / name).mkdir()
         (master / "LISEZMOI").write_text("un fichier, pas un dossier")
         self.assertEqual(sorted(tri.person_folders(master, master / "ARRIVEE")),
-                         ["BÉNARD", "D'ARC", "DUPONT", "MARTIN-DUPONT"])
+                         ["BÉNARD", "DUPONT", "MARTIN-DUPONT"])
 
 
 class Correspondance(unittest.TestCase):

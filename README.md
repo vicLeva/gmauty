@@ -42,6 +42,8 @@ Gmail is never modified, and each message is downloaded only once.
     (**0-Auto** by default; once set up, the list shows all your labels, and *Boîte de réception* for the whole inbox);
   - the *Dossier d'arrivée* (arrival folder), where attachments are saved;
   - the *Dossier des majeurs*, the folder that holds one folder per person, named in capitals (`DUPONT`).
+    Only folders named with capital letters and dashes count (`DUPONT`, `MARTIN-DUPONT`):
+    a space, a digit or a lowercase letter leaves the folder out (`Archives`, `DUPONT JEAN`, `DUPONT2`).
 
 **4. Desktop shortcut (optional)**
 
@@ -137,7 +139,7 @@ The password is kept in the Windows Credential Manager, never in a file.
 File names: the parts are separated by `_` and always present (an empty part becomes `sans-objet`, etc.),
 each limited to 40 characters, so that sorting can find each part by its position.
 
-Sorting: a person is a subfolder of the *Dossier des majeurs* whose name is one word in capitals.
+Sorting: a person is a subfolder of the *Dossier des majeurs* whose name is only capital letters (accents allowed) and dashes between them.
 A name matches as a whole word, ignoring case and accents; `MARTIN-DUPONT` also matches `Martindupont`.
 Only the ticked parts of a Gmauty name are searched, plus anything added after them;
 a file not named by Gmauty is searched in full. A file matching zero or several persons is never moved.
@@ -188,6 +190,8 @@ Gmail n'est jamais modifié, et chaque mail n'est téléchargé qu'une fois.
     (**0-Auto** par défaut ; une fois réglé, la liste propose tous vos libellés, et *Boîte de réception* pour toute la boîte) ;
   - le *Dossier d'arrivée*, où sont enregistrées les pièces jointes ;
   - le *Dossier des majeurs*, qui contient un dossier par majeur, nommé en majuscules (`DUPONT`).
+    Seuls comptent les dossiers nommés avec des lettres majuscules et des tirets (`DUPONT`, `MARTIN-DUPONT`) :
+    un espace, un chiffre ou une minuscule écarte le dossier (`Archives`, `DUPONT JEAN`, `DUPONT2`).
 
 **4. Raccourci sur le Bureau (facultatif)**
 
