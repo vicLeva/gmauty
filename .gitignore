@@ -1,7 +1,4 @@
 # Réglages et données de chaque utilisateur : jamais dans le dépôt
-config.json
-mails_deja_traites.txt
-journal_pieces_jointes.csv
 gmauty_*
 
 # Construction

@@ -96,14 +96,14 @@ class Tri(unittest.TestCase):
         self.add("2026-12-15_Caf_Courrier-Dupont_scan.pdf", "2026-12-15_Impots_Avis_scan_Benard.pdf",
                  "2026-12-15_Banque_Releve_scan.pdf", "2026-12-15_Caf_Dupont-Benard_scan.pdf",
                  "gmauty_mails_traites.txt", "gmauty_journal_telechargements.csv", "Gmauty.exe",
-                 "mails_deja_traites.txt", "journal_pieces_jointes.csv", "desktop.ini", "~$lettre.docx")
+                 "desktop.ini", "~$lettre.docx")
         out = self.run_sort()
         self.assertEqual(self.names(self.master / "DUPONT"), ["2026-12-15_Caf_Courrier-Dupont_scan.pdf"])
         self.assertEqual(self.names(self.master / "BÉNARD"), ["2026-12-15_Impots_Avis_scan_Benard.pdf"])
         self.assertEqual(self.names(self.arrival), [
             "2026-12-15_Banque_Releve_scan.pdf", "2026-12-15_Caf_Dupont-Benard_scan.pdf", "Gmauty.exe",
             "desktop.ini", "gmauty_journal_telechargements.csv", "gmauty_journal_tri.csv", "gmauty_mails_traites.txt",
-            "journal_pieces_jointes.csv", "mails_deja_traites.txt", "~$lettre.docx"])
+            "~$lettre.docx"])
         self.assertIn("2026-12-15_Banque_Releve_scan.pdf : aucun majeur trouvé", out)
         self.assertIn("plusieurs : BÉNARD, DUPONT", out)
         self.assertIn("2 fichier(s) rangés, 2 à trier à la main", out)

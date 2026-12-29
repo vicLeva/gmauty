@@ -64,18 +64,10 @@ def app_dir() -> Path:
 
 
 CONFIG_NAME = "gmauty_config.json"
-OLD_CONFIG_NAME = "config.json"  # jusqu'à la v1.4
 
 
 def config_path() -> Path:
-    """Fichier des réglages ; celui d'une version précédente est renommé."""
-    path, old = app_dir() / CONFIG_NAME, app_dir() / OLD_CONFIG_NAME
-    if old.exists() and not path.exists():
-        try:
-            old.rename(path)
-        except OSError:  # dossier en lecture seule : on continue avec l'ancien nom
-            return old
-    return path
+    return app_dir() / CONFIG_NAME
 
 
 def default_destination() -> Path:

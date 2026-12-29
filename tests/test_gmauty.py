@@ -176,13 +176,6 @@ class Reglages(unittest.TestCase):
                           "ignorer_images_integrees": False, "tri_parties": ["objet", "original"]})
         self.assertEqual(reglages.load_config(path)["ordre_nom"], ["objet", "date"])
 
-    def test_ancien_fichier_de_reglages_renomme(self):
-        d = Path(tempfile.mkdtemp())
-        (d / "config.json").write_text("{}", encoding="utf-8")
-        with mock.patch.object(reglages, "app_dir", return_value=d):
-            self.assertEqual(reglages.config_path(), d / "gmauty_config.json")
-        self.assertEqual(sorted(p.name for p in d.iterdir()), ["gmauty_config.json"])
-
     def test_guillemets_copier_chemin(self):
         self.assertEqual(reglages.normalize_path('"C:\\Users\\moi\\Pieces"'), "C:\\Users\\moi\\Pieces")
 

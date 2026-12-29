@@ -16,14 +16,13 @@ from pathlib import Path
 
 from .nommage import unique_path
 from .reglages import ConfigError, load_config
-from .telechargement import OLD_DONE_NAME, OLD_JOURNAL_NAME
 from .traces import logger
 
 SORT_JOURNAL_NAME = "gmauty_journal_tri.csv"
 SORT_JOURNAL_FIELDS = ["trie_le", "fichier", "majeur", "chemin"]
 
 # Fichiers du dossier d'arrivée qui ne sont jamais triés (en plus de ceux de Gmauty : « gmauty… »)
-NEVER_SORTED = {OLD_DONE_NAME, OLD_JOURNAL_NAME, "desktop.ini", "thumbs.db"}
+NEVER_SORTED = {"desktop.ini", "thumbs.db"}
 
 # Un seul mot en majuscules, accents, tiret et apostrophe permis : DUPONT, MARTIN-DUPONT, D'ARC
 PERSON_FOLDER = re.compile(r"[^\W\d_]+(?:[-'][^\W\d_]+)*")

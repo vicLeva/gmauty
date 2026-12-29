@@ -265,36 +265,6 @@ class BoutEnBout(unittest.TestCase):
         self.assertIn("3 pièce(s) jointe(s) de 2 mail(s) enregistrées", text)
         self.assertNotIn("Facture", text)  # rien du contenu des mails
 
-    def test_reprise_liste_v1_2(self):
-        """Jusqu'à la v1.2, la liste était à côté du programme : elle est reprise, rien n'est retéléchargé."""
-        self.save()
-        old_list = self.dir / telechargement.OLD_DONE_NAME
-        old_list.write_text("gm:1001\ngm:1002\ngm:1003\n", encoding="utf-8")
-        self.assertIn("dont 0 nouveau(x)", self.download(essai=True))
-        self.assertTrue(old_list.exists())  # l'essai ne déplace rien
-        self.assertIn("dont 0 nouveau(x)", self.download())
-        self.assertFalse(old_list.exists())
-        self.assertEqual(telechargement.read_ids(self.out / telechargement.DONE_NAME), {"gm:1001", "gm:1002", "gm:1003"})
-        self.assertEqual(self.files(), ["gmauty_mails_traites.txt"])
-
-    def test_reprise_liste_v1_4(self):
-        """v1.3-v1.4 : ancien nom, dans le dossier d'arrivée. Recopiée, et laissée pour les PC pas encore à jour."""
-        self.save()
-        old_list = self.out / telechargement.OLD_DONE_NAME
-        old_list.write_text("gm:1001\ngm:1002\n", encoding="utf-8")
-        self.assertIn("dont 1 nouveau(x)", self.download(essai=True))
-        self.assertFalse((self.out / telechargement.DONE_NAME).exists())  # l'essai n'écrit rien
-        self.assertIn("dont 1 nouveau(x)", self.download())
-        self.assertTrue(old_list.exists())
-        self.assertEqual(telechargement.read_ids(self.out / telechargement.DONE_NAME),
-                         {"gm:1001", "gm:1002", "gm:1003"})
-        # un PC encore en v1.4 ajoute un mail à l'ancienne liste : il n'est pas retéléchargé
-        old_list.write_text("gm:1001\ngm:1002\ngm:1003\n", encoding="utf-8")
-        self.assertIn("dont 0 nouveau(x)", self.download())
-        # une fois tous les PC à jour, l'ancienne liste peut être supprimée sans rien retélécharger
-        old_list.unlink()
-        self.assertIn("dont 0 nouveau(x)", self.download())
-
 
 if __name__ == "__main__":
     unittest.main()
