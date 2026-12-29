@@ -68,6 +68,9 @@ Files land in the chosen folder, with a `journal_pieces_jointes.csv` log listing
 | **Ouvrir le dossier**              | opens the destination folder                   |
 | *Réglages* tab                     | changes the address, password, label or folder |
 
+Advanced settings (*Réglages* tab): the order of the parts of file names, and whether to skip logos and
+signature images (small images shown in the message text; when in doubt, an image is kept).
+
 ---
 
 ## Updating
@@ -112,10 +115,23 @@ python -m unittest discover -s tests -v           # offline tests
 Release a version: `git tag v1.2.0 && git push origin v1.2.0`. GitHub Actions builds the exe
 and attaches `Gmauty.zip` to the release.
 
-Advanced settings, to add by hand to `config.json`:
-`modele_nom` (default `{date}_{expediteur}_{objet}_{original}`), `longueur_max_nom`,
-`ignorer_images_integrees`, `regles` (extract a field from the subject or body with a regular
-expression, for example `{"champ": "ref", "motif": "facture n°\\s*(\\d+)"}`, then use `{ref}` in `modele_nom`).
+Code, in `gmauty/`:
+
+| Module              | Role                                                         |
+|---------------------|--------------------------------------------------------------|
+| `fenetre.py`        | the window (tkinter); `app.py` at the root launches it       |
+| `reglages.py`       | `config.json`, password (Windows Credential Manager), *Enregistrer* button |
+| `telechargement.py` | *Télécharger* button: new messages, files, journal, list of processed messages |
+| `mails.py`          | reading a message: subject, sender, date, attachments, embedded images |
+| `nommage.py`        | file names                                                   |
+| `gmail.py`          | everything that talks to Gmail (IMAP)                        |
+| `mise_a_jour.py`    | checks GitHub for a new version                              |
+
+Only Gmail is supported for now. Another provider (Outlook…) would be a module next to `gmail.py`
+offering the same functions; the other modules only use those.
+
+An embedded image is skipped only if it is an image, shown in the message text (`cid:` reference)
+and smaller than 50 KB: anything else is saved, so that no real attachment is lost.
 </details>
 
 <br>
@@ -187,6 +203,9 @@ Les fichiers arrivent dans le dossier choisi, avec un `journal_pieces_jointes.cs
 | **Essai (ne télécharge rien)**     | montre ce qui serait fait, sans rien télécharger  |
 | **Ouvrir le dossier**              | ouvre le dossier de destination                   |
 | Onglet **Réglages**                | change l'adresse, le mot de passe, le libellé ou le dossier |
+
+Réglages avancés (onglet **Réglages**) : l'ordre des parties du nom des fichiers, et le choix d'ignorer les logos
+et images de signature (petites images affichées dans le texte du mail ; dans le doute, une image est gardée).
 
 ### Mettre à jour
 

@@ -7,8 +7,8 @@ from pathlib import Path
 from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-import app  # noqa: E402
-import gmauty  # noqa: E402
+from gmauty import fenetre, reglages  # noqa: E402
+from gmauty.nommage import NAME_PARTS  # noqa: E402
 
 try:
     import tkinter as tk
@@ -22,7 +22,7 @@ except Exception:  # pas d'écran (serveur)
 @unittest.skipUnless(HAS_DISPLAY, "pas d'affichage disponible")
 class Fenetre(unittest.TestCase):
     def setUp(self):
-        patch = mock.patch.object(gmauty, "keyring", None)  # ne lit pas le vrai gestionnaire Windows
+        patch = mock.patch.object(reglages, "keyring", None)  # ne lit pas le vrai gestionnaire Windows
         patch.start()
         self.addCleanup(patch.stop)
 
@@ -33,20 +33,34 @@ class Fenetre(unittest.TestCase):
         root = tk.Tk()
         root.withdraw()
         self.addCleanup(root.destroy)
-        window = app.App(root, d / "config.json")
+        window = fenetre.App(root, d / "config.json")
         root.update()
         return window
 
     def test_premier_lancement_ouvre_les_reglages(self):
         w = self.open()
         self.assertEqual(w.tabs.index("current"), 1)
-        self.assertEqual(w.label.get(), gmauty.DEFAULT_LABEL)
+        self.assertEqual(w.label.get(), reglages.DEFAULT_LABEL)
         self.assertIn("Remplir les réglages", w.status.cget("text"))
+        self.assertEqual(w.chosen_order(), ["date", "expediteur", "objet", "original"])
+        self.assertTrue(w.skip_images.get())
 
     def test_reglages_existants_affiches(self):
         w = self.open('{"adresse_gmail": "maman@gmail.com", "libelle_gmail": "Factures", '
-                      '"dossier_destination": "C:/Archives"}')
+                      '"dossier_destination": "C:/Archives", "ordre_nom": ["objet", "date"], '
+                      '"ignorer_images_integrees": false}')
         self.assertEqual((w.address.get(), w.label.get(), w.dest.get()), ("maman@gmail.com", "Factures", "C:/Archives"))
+        self.assertEqual([v.get() for v in w.order], ["Objet", "Date", fenetre.NO_PART, fenetre.NO_PART])
+        self.assertFalse(w.skip_images.get())
+        self.assertEqual(w.example.cget("text"), "Exemple : Facture-n4521_2026-12-15.pdf")
+
+    def test_apercu_suit_le_choix(self):
+        w = self.open()
+        w.order[0].set(fenetre.NO_PART)
+        w.order[3].set(NAME_PARTS["date"])
+        w.root.update()
+        self.assertEqual(w.chosen_order(), ["expediteur", "objet", "date"])
+        self.assertEqual(w.example.cget("text"), "Exemple : Plomberie-Martin_Facture-n4521_2026-12-15.pdf")
 
     def test_telecharger_sans_reglages_renvoie_aux_reglages(self):
         w = self.open()
