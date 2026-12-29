@@ -17,7 +17,7 @@ from pathlib import Path
 from . import gmail
 from .mails import attachments, decode_subject, mail_date, sender_name
 from .nommage import build_name, unique_path
-from .reglages import ConfigError, connect, load_config
+from .reglages import ConfigError, connect, load_config, mailbox, mailbox_name
 from .traces import logger
 
 DONE_NAME = "gmauty_mails_traites.txt"
@@ -48,21 +48,21 @@ def write_journal(path: Path, rows: list[dict]) -> None:
 
 
 def process(config: dict, imap: imaplib.IMAP4_SSL, program_dir: Path, essai: bool, log=print) -> None:
-    label = config["libelle_gmail"]
+    label, name = mailbox(config), mailbox_name(config)
     out_dir = Path(config["dossier_destination"]).expanduser()
     done_path = out_dir / DONE_NAME
     if not essai:
         out_dir.mkdir(parents=True, exist_ok=True)
 
     if not gmail.open_label(imap, label):
-        raise ConfigError(f"Le libellé « {label} » est introuvable dans Gmail.")
+        raise ConfigError(f"{name[0].upper() + name[1:]} est introuvable dans Gmail.")
     all_uids = gmail.search_with_attachments(imap)
 
     done = read_ids(done_path)
 
     ids = gmail.mail_ids(imap, all_uids)
     todo = [(uid, ids[uid]) for uid in all_uids if ids[uid] not in done]
-    log(f"{len(all_uids)} mail(s) avec pièce jointe dans « {label} », dont {len(todo)} nouveau(x).")
+    log(f"{len(all_uids)} mail(s) avec pièce jointe dans {name}, dont {len(todo)} nouveau(x).")
     logger.info("%s : %d mail(s) avec pièce jointe, %d nouveau(x)%s", label, len(all_uids), len(todo),
                 " (essai)" if essai else "")
 

@@ -70,6 +70,32 @@ class Fenetre(unittest.TestCase):
         self.assertEqual({p: v.get() for p, v in w.sort_parts.items()},
                          {"expediteur": False, "objet": True, "original": False})
 
+    def test_toute_la_boite_grise_le_libelle(self):
+        w = self.open('{"adresse_gmail": "maman@gmail.com", "libelle_gmail": "0-Auto", '
+                      '"dossier_destination": "C:/Archives", "toute_la_boite": true}')
+        self.assertTrue(w.whole_inbox.get())
+        self.assertEqual(str(w.label_box.cget("state")), "disabled")
+        w.whole_inbox.set(False)
+        w.refresh_label_box()
+        self.assertEqual(str(w.label_box.cget("state")), "normal")
+
+    def test_conseil_mode_essai_pour_toute_la_boite(self):
+        w = self.open()
+        w.whole_inbox.set(True)
+        w.on_whole_inbox()
+        self.assertIn("Mode essai", w.status.cget("text"))
+
+    def test_liste_des_libelles_remplie(self):
+        w = self.open()
+        w.events.put(("labels", ["0-Auto", "Factures"]))
+        w.poll()
+        self.assertEqual(list(w.label_box.cget("values")), ["0-Auto", "Factures"])
+
+    def test_tri_sans_expediteur_par_defaut(self):
+        w = self.open()
+        self.assertEqual({p: v.get() for p, v in w.sort_parts.items()},
+                         {"expediteur": False, "objet": True, "original": True})
+
     def test_mode_essai(self):
         w = self.open()
         self.assertFalse(w.essai.get())  # désactivé à chaque lancement

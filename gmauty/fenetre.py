@@ -58,6 +58,7 @@ class App:
         self.load_settings()
         root.after(100, self.poll)
         threading.Thread(target=self.check_update, daemon=True).start()
+        self.load_labels()
 
     # ------------------------------------------------------------ onglets
 
@@ -110,14 +111,17 @@ class App:
         self.password_hint.grid(row=3, column=1, columnspan=2, sticky="w")
         self.label_box = ttk.Combobox(tab, textvariable=self.label)
         row(4, "Libellé Gmail", self.label_box)
+        self.whole_inbox = tk.BooleanVar(value=False)
+        ttk.Checkbutton(tab, text="Toute la boîte de réception", variable=self.whole_inbox,
+                        command=self.on_whole_inbox).grid(row=4, column=2, sticky="w", padx=(8, 0), pady=(10, 0))
         row(5, "Dossier d'arrivée", ttk.Entry(tab, textvariable=self.dest))
         ttk.Button(tab, text="Parcourir…", command=lambda: self.browse(self.dest, "Dossier d'arrivée")
-                   ).grid(row=5, column=2, padx=(8, 0), pady=(10, 0))
+                   ).grid(row=5, column=2, sticky="w", padx=(8, 0), pady=(10, 0))
         row(6, "Dossier des majeurs", ttk.Entry(tab, textvariable=self.persons_dir),
             ttk.Label(tab, foreground=GREY, text="Pour le tri : chaque sous-dossier au nom en MAJUSCULES (ex. DUPONT)"
                                                  " est le dossier d'un majeur."))
         ttk.Button(tab, text="Parcourir…", command=lambda: self.browse(self.persons_dir, "Dossier des majeurs")
-                   ).grid(row=6, column=2, padx=(8, 0), pady=(10, 0))
+                   ).grid(row=6, column=2, sticky="w", padx=(8, 0), pady=(10, 0))
 
         advanced = ttk.LabelFrame(tab, text="Réglages avancés", padding=10)
         advanced.grid(row=8, column=0, columnspan=3, sticky="ew", pady=(20, 0))
@@ -169,6 +173,8 @@ class App:
             var.set(NAME_PARTS[parts[i]] if i < len(parts) else NO_PART)
         self.skip_images.set(config["ignorer_images_integrees"])
         self.persons_dir.set(config["dossier_majeurs"])
+        self.whole_inbox.set(config["toute_la_boite"])
+        self.refresh_label_box()
         for part, var in self.sort_parts.items():
             var.set(part in config["tri_parties"])
         self.refresh_example()
@@ -189,9 +195,28 @@ class App:
         self.password_hint.config(text="Un mot de passe est enregistré : laisser vide pour le garder."
                                   if has_password else "")
         if self.configured():
-            self.summary.config(text=f"{self.address.get()}  ·  libellé « {self.label.get()} »  ·  {self.dest.get()}")
+            box = "boîte de réception" if self.whole_inbox.get() else f"libellé « {self.label.get()} »"
+            self.summary.config(text=f"{self.address.get()}  ·  {box}  ·  {self.dest.get()}")
         else:
             self.summary.config(text="Réglages à faire dans l'onglet Réglages.")
+
+    def on_whole_inbox(self):
+        self.refresh_label_box()
+        if self.whole_inbox.get():
+            self.set_status("Conseil : pour le premier téléchargement, cocher « Mode essai » dans l'onglet"
+                            " Pièces jointes. La boîte de réception peut contenir beaucoup de pièces jointes.", BLUE)
+
+    def load_labels(self):
+        """Remplit la liste des libellés en arrière-plan (au lancement et après chaque enregistrement)."""
+        def work():
+            labels = reglages.fetch_labels(self.config_path)
+            if labels:
+                self.events.put(("labels", labels))
+        threading.Thread(target=work, daemon=True).start()
+
+    def refresh_label_box(self):
+        """Libellé grisé quand toute la boîte de réception est traitée."""
+        self.label_box.config(state="disabled" if self.whole_inbox.get() else "normal")
 
     def chosen_order(self) -> list[str]:
         keys = {label: key for key, label in NAME_PARTS.items()}
@@ -214,7 +239,7 @@ class App:
             return
         values = (self.address.get(), self.password.get(), self.label.get(), self.dest.get(),
                   order, self.skip_images.get(), self.persons_dir.get(),
-                  [part for part, var in self.sort_parts.items() if var.get()])
+                  [part for part, var in self.sort_parts.items() if var.get()], self.whole_inbox.get())
         self.set_status("Vérification auprès de Gmail…", GREY)
 
         def done(config, error):
@@ -225,6 +250,7 @@ class App:
                 self.set_status("Réglages enregistrés.", GREEN)
                 self.tabs.select(0)
                 self.write("Réglages enregistrés. Cocher « Mode essai » pour voir d'abord ce que le programme ferait.")
+                self.load_labels()
             else:
                 if isinstance(error, reglages.LabelError):
                     self.label_box.config(values=error.labels)
@@ -311,6 +337,8 @@ class App:
                     on_done, result, error = data
                     self.set_busy(False)
                     on_done(result, error)
+                elif kind == "labels":
+                    self.label_box.config(values=data)
                 elif kind == "update":
                     self.banner.config(text=f"Nouvelle version disponible ({data}) : cliquer ici pour la télécharger")
                     self.banner.pack(fill="x", before=self.tabs)

@@ -38,7 +38,8 @@ Gmail is never modified, and each message is downloaded only once.
 - Double-click **Gmauty.exe**.
 - If Windows shows "Windows protected your PC": **More info** > **Run anyway**.
 - The *Réglages* (settings) tab opens. Fill it in, then click **Enregistrer** (save):
-  - your Gmail address, the app password and the Gmail label;
+  - your Gmail address, the app password and the Gmail label
+    (or tick *Toute la boîte de réception* to take the whole inbox);
   - the *Dossier d'arrivée* (arrival folder), where attachments are saved;
   - the *Dossier des majeurs*, the folder that holds one folder per person, named in capitals (`DUPONT`).
 
@@ -183,7 +184,8 @@ Gmail n'est jamais modifié, et chaque mail n'est téléchargé qu'une fois.
 - Si Windows affiche « Windows a protégé votre ordinateur » :
   **Informations complémentaires** > **Exécuter quand même**.
 - L'onglet **Réglages** s'ouvre. Le remplir, puis cliquer sur **Enregistrer** :
-  - l'adresse Gmail, le mot de passe d'application et le libellé Gmail ;
+  - l'adresse Gmail, le mot de passe d'application et le libellé Gmail
+    (ou cocher *Toute la boîte de réception* pour prendre toute la boîte) ;
   - le *Dossier d'arrivée*, où sont enregistrées les pièces jointes ;
   - le *Dossier des majeurs*, qui contient un dossier par majeur, nommé en majuscules (`DUPONT`).
 

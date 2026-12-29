@@ -44,6 +44,10 @@ class FakeGmail:
             2: (1002, raw_mail("Logo seul", [], inline_logo=True)),
             3: (1003, raw_mail("TR: Devis cuisine", [("devis.pdf", b"%PDF-2"), ("plan.jpg", b"JPG")])),
         },
+        "INBOX": {
+            7: (1001, raw_mail("Facture n°4521", [("scan_0012.pdf", b"%PDF-1")])),  # aussi dans 0-Auto
+            8: (2001, raw_mail("Avis d'imposition", [("avis.pdf", b"%PDF-3")])),
+        },
     }
 
     def __init__(self, host, timeout=None):
@@ -143,7 +147,7 @@ class BoutEnBout(unittest.TestCase):
         self.assertEqual(reglages.read_config_file(self.config_path), {
             "adresse_gmail": "maman@gmail.com", "libelle_gmail": "0-Auto", "dossier_destination": str(self.out),
             "dossier_majeurs": "", "ordre_nom": ["date", "expediteur", "objet", "original"],
-            "ignorer_images_integrees": True, "tri_parties": ["expediteur", "objet", "original"]})
+            "ignorer_images_integrees": True, "tri_parties": ["objet", "original"], "toute_la_boite": False})
         self.assertEqual(self.keyring.store, {(reglages.KEYRING_SERVICE, "maman@gmail.com"): GOOD_PASSWORD})
         self.assertTrue(self.out.is_dir())
 
@@ -212,6 +216,27 @@ class BoutEnBout(unittest.TestCase):
         self.assertIn("dont 0 nouveau(x)", self.download())
         self.assertEqual(len(self.files()), 5)  # aucun doublon
 
+    def test_liste_des_libelles(self):
+        self.assertEqual(reglages.fetch_labels(self.config_path), [])  # pas encore réglé : liste vide
+        self.save()
+        self.assertEqual(reglages.fetch_labels(self.config_path), ["0-Auto", "Reçus"])
+        self.keyring.store.clear()  # mot de passe absent : liste vide, sans erreur
+        self.assertEqual(reglages.fetch_labels(self.config_path), [])
+
+    def test_toute_la_boite_de_reception(self):
+        reglages.check_settings(self.config_path, "maman@gmail.com", GOOD_PASSWORD, "", str(self.out),
+                                whole_inbox=True)
+        out = self.download()
+        self.assertIn("2 mail(s) avec pièce jointe dans la boîte de réception", out)
+        self.assertIn("2026-12-15_Plomberie-Martin_Avis-d-imposition_avis.pdf", self.files())
+
+    def test_libelle_puis_boite_de_reception_sans_doublon(self):
+        self.save()
+        self.download()
+        reglages.check_settings(self.config_path, "maman@gmail.com", GOOD_PASSWORD, "0-Auto", str(self.out),
+                                whole_inbox=True)
+        self.assertIn("dont 1 nouveau(x)", self.download())  # la facture, déjà téléchargée, est reconnue
+
     def test_logo_signale_dans_le_compte_rendu(self):
         self.save()
         self.assertIn("logo.png : ignoré", self.download(essai=True))
@@ -269,7 +294,7 @@ class BoutEnBout(unittest.TestCase):
         self.download()
         text = (self.dir / traces.LOG_NAME).read_text(encoding="utf-8")
         self.assertIn("Gmauty dev démarre", text)
-        self.assertIn("Réglages enregistrés : libellé 0-Auto", text)
+        self.assertIn("Réglages enregistrés : boîte 0-Auto", text)
         self.assertIn("3 pièce(s) jointe(s) de 2 mail(s) enregistrées", text)
         self.assertNotIn("Facture", text)  # rien du contenu des mails
 

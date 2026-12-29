@@ -35,8 +35,21 @@ ADVANCED_DEFAULTS = {
     "dossier_majeurs": "",  # pour le tri ; vide : pas de tri
     "ordre_nom": list(DEFAULT_ORDER),
     "ignorer_images_integrees": True,
-    "tri_parties": list(SEARCHABLE_PARTS),  # parties du nom où le tri cherche le majeur
+    # parties du nom où le tri cherche le majeur ; pas l'expéditeur : il peut porter le nom d'un majeur
+    "tri_parties": ["objet", "original"],
+    "toute_la_boite": False,  # tous les mails de la boîte de réception, au lieu d'un libellé
 }
+
+INBOX = "INBOX"  # nom IMAP de la boîte de réception
+
+
+def mailbox(config: dict) -> str:
+    """Boîte Gmail lue : la boîte de réception, ou le libellé choisi."""
+    return INBOX if config["toute_la_boite"] else config["libelle_gmail"]
+
+
+def mailbox_name(config: dict) -> str:
+    return "la boîte de réception" if config["toute_la_boite"] else f"« {config['libelle_gmail']} »"
 
 
 class ConfigError(Exception):
@@ -102,6 +115,7 @@ def with_defaults(data: dict) -> dict:
     config.update(data)
     config["ordre_nom"] = clean_order(config["ordre_nom"])
     config["ignorer_images_integrees"] = bool(config["ignorer_images_integrees"])
+    config["toute_la_boite"] = bool(config["toute_la_boite"])
     parts = config["tri_parties"] if isinstance(config["tri_parties"], list) else SEARCHABLE_PARTS
     config["tri_parties"] = [p for p in SEARCHABLE_PARTS if p in parts]
     config["dossier_majeurs"] = normalize_path(str(config["dossier_majeurs"] or ""))
@@ -162,11 +176,23 @@ def connect(config: dict) -> imaplib.IMAP4_SSL:
                           f" En saisir un nouveau dans l'onglet Réglages.\nRéponse de Gmail : {exc}")
 
 
+def fetch_labels(config_path: Path) -> list[str]:
+    """Libellés Gmail de l'utilisateur, pour la liste de l'onglet Réglages ; [] en cas de problème."""
+    try:
+        imap = connect(load_config(config_path))
+    except Exception:  # pas encore réglé, hors ligne… : la liste reste vide, sans message
+        return []
+    try:
+        return gmail.user_labels(imap)
+    finally:
+        gmail.logout(imap)
+
+
 # ---------------------------------------------------------------- bouton « Enregistrer »
 
 def check_settings(config_path: Path, address: str, password: str, label: str, dest: str,
                    order: list[str] | None = None, skip_embedded_images: bool = True,
-                   persons_dir: str = "", sort_parts: list[str] | None = None) -> dict:
+                   persons_dir: str = "", sort_parts: list[str] | None = None, whole_inbox: bool = False) -> dict:
     """Vérifie les réglages auprès de Gmail, puis les enregistre (gmauty_config.json + mot de passe).
     Mot de passe vide : on garde celui déjà enregistré pour cette adresse."""
     persons_dir = normalize_path(persons_dir)
@@ -178,7 +204,9 @@ def check_settings(config_path: Path, address: str, password: str, label: str, d
     if not password:
         raise ConfigError(f"Entrer le mot de passe d'application (16 lettres), à créer sur {gmail.APP_PASSWORD_URL}")
     if not label:
-        raise ConfigError("Indiquer le libellé Gmail des mails à traiter.")
+        if not whole_inbox:
+            raise ConfigError("Indiquer le libellé Gmail des mails à traiter.")
+        label = DEFAULT_LABEL  # pas utilisé, mais gardé pour quand la case sera décochée
     if not dest:
         raise ConfigError("Choisir le dossier d'arrivée des pièces jointes.")
     # Pas créé s'il manque : une faute de frappe donnerait un dossier vide
@@ -191,7 +219,7 @@ def check_settings(config_path: Path, address: str, password: str, label: str, d
         raise ConfigError("Mot de passe refusé par Gmail. Il faut le mot de passe d'application"
                           f" (16 lettres), pas le mot de passe Gmail habituel.\nRéponse de Gmail : {exc}")
     try:
-        if not gmail.open_label(imap, label):
+        if not whole_inbox and not gmail.open_label(imap, label):
             raise LabelError(label, gmail.user_labels(imap))
     finally:
         gmail.logout(imap)
@@ -207,10 +235,11 @@ def check_settings(config_path: Path, address: str, password: str, label: str, d
         "ignorer_images_integrees": skip_embedded_images,
         "dossier_majeurs": persons_dir,
         "tri_parties": sort_parts if sort_parts is not None else ADVANCED_DEFAULTS["tri_parties"],
+        "toute_la_boite": whole_inbox,
     })
     save_config(config_path, config)
     save_password(address, password)  # seulement une fois accepté par Gmail
-    logger.info("Réglages enregistrés : libellé %s, arrivée %s, majeurs %s, nom %s, images intégrées ignorées : %s,"
-                " tri dans %s", label, dest, persons_dir or "-", config["ordre_nom"],
+    logger.info("Réglages enregistrés : boîte %s, arrivée %s, majeurs %s, nom %s, images intégrées ignorées : %s,"
+                " tri dans %s", mailbox(config), dest, persons_dir or "-", config["ordre_nom"],
                 config["ignorer_images_integrees"], config["tri_parties"])
     return config
